@@ -28,6 +28,9 @@ public sealed record SavedSearchCondition
 
     public bool UntaggedOnly { get; init; }
 
+    // 決定ログ JB-3: お気に入りだけ
+    public bool FavoritesOnly { get; init; }
+
     public IReadOnlyList<SavedFieldCondition> Fields { get; init; } = [];
 
     public int? MinRating { get; init; }

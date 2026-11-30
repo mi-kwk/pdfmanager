@@ -52,6 +52,12 @@ public sealed record SearchQuery
     // 決定ログ IA-1・IA-2: メイン画面のタブの条件。どれかのタグが付いている文書だけ(空なら条件なし)。ほかの条件に重ねて効く
     public IReadOnlyCollection<long> ScopeTagIds { get; init; } = [];
 
+    // 決定ログ JB-3: お気に入りだけ
+    public bool FavoritesOnly { get; init; }
+
+    // 決定ログ JA-1〜JA-3: 最近開いた順の上位 N 件(旧版も含む)だけを対象にし、開いた順(新しい順)に並べる。null なら使わない
+    public int? RecentLimit { get; init; }
+
     // 決定ログ Q-5: タグが 1 つも付いていない(未設定)文書だけ
     public bool UntaggedOnly { get; init; }
 

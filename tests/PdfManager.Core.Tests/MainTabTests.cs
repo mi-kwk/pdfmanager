@@ -171,6 +171,38 @@ public sealed class MainTabTests : IDisposable
         }
     }
 
+    // 決定ログ JA-1〜JA-3・JB-2〜JB-4: 最近開いた・お気に入り
+    [Fact]
+    public void RecentAndFavorites_FilterAndOrder()
+    {
+        var library = NewLibrary("lib");
+        using var connection = PdfManagerDatabase.Open(library.DataFolder.DatabasePath);
+        var documents = new DocumentRepository(connection);
+        foreach (var id in new[] { "a1", "b2", "c3", "d4" })
+        {
+            InsertDocument(connection, id);
+        }
+        documents.RecordView("c3", Now);
+        documents.RecordView("a1", Now.AddMinutes(1));
+        documents.RecordView("b2", Now.AddMinutes(2));
+        // 版の系列:d4 を基に e5 を新しい版にする前に d4 をお気に入りにしておくと、新しい版にも付く
+        documents.SetFavorite(["d4", "c3"], true);
+        InsertDocument(connection, "e5");
+        new VersionRepository(connection).AddNewestVersion("d4", "e5");
+
+        var index = DocumentSearchIndex.Load(connection);
+        // 開いた順(新しい順)の上位 N 件
+        Assert.Equal(["b2", "a1"], index.Search(new SearchQuery { RecentLimit = 2 }).Select(e => e.Id));
+        Assert.Equal(["b2", "a1", "c3"], index.Search(new SearchQuery { RecentLimit = 10, Sort = SortKey.Title }).Select(e => e.Id));
+        Assert.Equal(["c3"], index.RecentlyViewed(10).Where(e => e.IsFavorite).Select(e => e.Id));
+        Assert.Equal(["b2", "a1", "c3"], index.RecentlyViewed(100).Select(e => e.Id));
+        // お気に入りだけ(旧版の d4 は出さず、引き継いだ e5 を出す)
+        Assert.Equal(["c3", "e5"], index.Search(new SearchQuery { FavoritesOnly = true }).Select(e => e.Id).Order());
+        // 外すと系列ごと外れる
+        documents.SetFavorite(["e5"], false);
+        Assert.Equal(["c3"], DocumentSearchIndex.Load(connection).Search(new SearchQuery { FavoritesOnly = true }).Select(e => e.Id));
+    }
+
     [Fact]
     public void TagSettings_RejectsOtherFiles()
     {

@@ -37,6 +37,9 @@ public sealed record DocumentEntry(
 
     public bool IsLatest { get; init; } = true;
 
+    // 決定ログ JB-1: お気に入り
+    public bool IsFavorite { get; init; }
+
     public string VersionText => SeriesId is null ? "" : VersionNames.Format(VersionNo, VersionLabel) + (IsLatest ? "" : "・旧版");
 
     // 保存先(決定ログ S-4、S-6)。null がメイン、文字列がサブライブラリの ID
@@ -100,7 +103,7 @@ public sealed class DocumentSearchIndex
             SELECT d.id, d.title, d.file_name, d.created_at, d.page_count, d.memo, d.rating, d.view_count, d.last_viewed_at,
                    d.series_id, d.version_no, d.version_label,
                    d.series_id IS NULL OR d.version_no = (SELECT MAX(version_no) FROM documents s WHERE s.series_id = d.series_id),
-                   d.archive_volume_id
+                   d.archive_volume_id, d.is_favorite
             FROM documents d ORDER BY d.created_at DESC, d.id;
             """,
             r =>
@@ -126,6 +129,7 @@ public sealed class DocumentSearchIndex
                     VersionLabel = r.GetString(11),
                     IsLatest = r.GetBoolean(12),
                     StorageId = r.IsDBNull(13) ? null : r.GetString(13),
+                    IsFavorite = r.GetBoolean(14),
                     ChainPosition = chains.TryGetValue(id, out var chain) ? chain.Position : 0,
                     ChainLength = chains.TryGetValue(id, out var length) ? length.Length : 0,
                 };
@@ -144,13 +148,24 @@ public sealed class DocumentSearchIndex
     public IReadOnlyList<DocumentEntry> Search(SearchQuery query)
     {
         var terms = Normalize(query.Keywords).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var matches = _entries
+        IEnumerable<(DocumentEntry Entry, string Text)> source = _entries;
+        // 決定ログ JA-3: 最近開いた上位 N 件の中で探す(開いた PDF なので旧版も含める)
+        if (query.RecentLimit is { } limit)
+        {
+            source = _entries.Where(e => e.Entry.LastViewedAt is not null).OrderByDescending(e => e.Entry.LastViewedAt).Take(limit).ToList();
+        }
+        var matches = source
             .Where(e => terms.All(t => e.Text.Contains(t, StringComparison.Ordinal)))
             .Select(e => e.Entry)
-            .Where(e => (e.IsLatest || query.IncludeOldVersions) && (!query.FilterByStorage || e.StorageId == query.StorageId)
+            .Where(e => (e.IsLatest || query.IncludeOldVersions || query.RecentLimit is not null) && (!query.FilterByStorage || e.StorageId == query.StorageId)
+                        && (!query.FavoritesOnly || e.IsFavorite)
                         && MatchesTags(e, query) && MatchesFields(e, query.FieldConditions) && MatchesRatingAndDates(e, query));
-        return Sort(matches, query).ToList();
+        return query.RecentLimit is not null ? matches.OrderByDescending(e => e.LastViewedAt).ToList() : Sort(matches, query).ToList();
     }
+
+    // 決定ログ JA-6: 履歴の詳細(開いた順の上位 N 件。旧版も含む)
+    public IReadOnlyList<DocumentEntry> RecentlyViewed(int limit) => _entries.Select(e => e.Entry)
+        .Where(e => e.LastViewedAt is not null).OrderByDescending(e => e.LastViewedAt).Take(limit).ToList();
 
     // 決定ログ S-6: 保存先ごとの件数。キーは "" がメイン、それ以外はサブの ID
     public static IReadOnlyDictionary<string, int> CountStorages(IEnumerable<DocumentEntry> results) => results

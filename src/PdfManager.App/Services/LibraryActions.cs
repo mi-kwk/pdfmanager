@@ -162,6 +162,17 @@ public sealed class LibraryActions(AppSettingsStore store)
         store.Save(Settings);
     }
 
+    // 決定ログ JB-6・JA-3: 固定のタブを出すか、「最近開いた」の件数
+    public bool ShowBuiltInTabs => Settings.ShowBuiltInTabs;
+
+    public int RecentTabCount => Settings.RecentTabCount is 10 or 30 ? Settings.RecentTabCount : AppSettings.DefaultRecentTabCount;
+
+    public void SetBuiltInTabs(bool show, int recentCount)
+    {
+        Settings = Settings with { ShowBuiltInTabs = show, RecentTabCount = recentCount is 10 or 30 ? recentCount : AppSettings.DefaultRecentTabCount };
+        store.Save(Settings);
+    }
+
     // 決定ログ IA-5: 前回開いていたメイン画面のタブ(ライブラリごと)
     public long? LastMainTab(Guid libraryId) =>
         Settings.LastMainTabs?.TryGetValue(libraryId.ToString("D"), out var id) == true ? id : null;

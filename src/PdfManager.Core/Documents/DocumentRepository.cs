@@ -275,6 +275,25 @@ public sealed class DocumentRepository(SqliteConnection connection)
     }
 
     // 決定ログ K-3: ビューアのタブで新しく開いたとき
+    // 決定ログ JB-2: お気に入りの印を付ける・外す(複数まとめて)。版の系列があれば、系列ごと
+    public void SetFavorite(IReadOnlyCollection<string> ids, bool favorite)
+    {
+        using var transaction = connection.BeginTransaction();
+        foreach (var id in ids)
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+                UPDATE documents SET is_favorite = $favorite
+                WHERE id = $id OR (series_id IS NOT NULL AND series_id = (SELECT series_id FROM documents WHERE id = $id));
+                """;
+            command.Parameters.AddWithValue("$favorite", favorite ? 1 : 0);
+            command.Parameters.AddWithValue("$id", id);
+            command.ExecuteNonQuery();
+        }
+        transaction.Commit();
+    }
+
     public void RecordView(string id, DateTimeOffset now)
     {
         using var command = connection.CreateCommand();

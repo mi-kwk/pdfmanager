@@ -77,6 +77,8 @@ public partial class SettingsWindow : FluentWindow
         ArchiveAlertBox.SelectedItem = ArchiveAlertBox.Items.Cast<System.Windows.Controls.ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == libraries.ArchiveAlertPercent.ToString(System.Globalization.CultureInfo.InvariantCulture)) ?? ArchiveAlertBox.Items[2];
         LoadBackup();
         LoadTabs();
+        ShowBuiltInTabsBox.IsChecked = libraries.ShowBuiltInTabs;
+        RecentCountBox.SelectedIndex = libraries.RecentTabCount == 30 ? 1 : 0;
         RefreshRecent();
         Loaded += async (_, _) =>
         {
@@ -269,6 +271,15 @@ public partial class SettingsWindow : FluentWindow
         TabList.SelectedItem = rows.FirstOrDefault(r => r.Tab.Id == selectId) ?? rows.FirstOrDefault();
         NoTabsText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         TabList.Visibility = rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    // 決定ログ JB-6・JA-3: 切り替えたらすぐ保存する(設定画面を閉じるとメイン画面に反映)
+    private void OnBuiltInTabsChanged(object sender, RoutedEventArgs e)
+    {
+        if (IsLoaded && RecentCountBox.SelectedItem is System.Windows.Controls.ComboBoxItem { Tag: string tag })
+        {
+            _libraries.SetBuiltInTabs(ShowBuiltInTabsBox.IsChecked == true, int.Parse(tag, System.Globalization.CultureInfo.InvariantCulture));
+        }
     }
 
     private async Task<TabRow?> SelectedTabAsync()

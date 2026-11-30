@@ -46,6 +46,9 @@ public sealed record DocumentCard(DocumentEntry Entry, string ThumbnailPath, str
     public string ChainText => Entry.ChainText;
 
     public bool HasChain => Entry.ChainLength > 0;
+
+    // 決定ログ JB-1: お気に入り(☑)
+    public bool IsFavorite => Entry.IsFavorite;
 }
 
 // 詳細エリアの「版の履歴」の 1 行(決定ログ N-6)
@@ -117,8 +120,10 @@ public partial class MainViewModel : ObservableObject
 
     // initialTabId・saveTab:前回開いていたタブと、タブを切り替えたときの記録(決定ログ IA-5。PC ごと)
     public MainViewModel(DataFolder dataFolder, StorageAccess storage, IUserDialogs dialogs, ViewPreferences view, Action<ViewPreferences> saveView,
-        long? initialTabId = null, Action<long>? saveTab = null)
+        long? initialTabId = null, Action<long>? saveTab = null, bool showBuiltInTabs = true, int recentCount = 10)
     {
+        ShowBuiltInTabs = showBuiltInTabs;
+        RecentCount = recentCount;
         DataFolder = dataFolder;
         _storage = storage;
         _initialTabId = initialTabId;
@@ -155,6 +160,13 @@ public partial class MainViewModel : ObservableObject
     public DataFolder DataFolder { get; }
 
     public DocumentEditor Editor { get; }
+
+    // 決定ログ JA-3・JB-6: 設定画面で変えたあと、メイン画面に反映する(このあと Refresh する)
+    public void SetTabPreferences(bool showBuiltInTabs, int recentCount)
+    {
+        ShowBuiltInTabs = showBuiltInTabs;
+        RecentCount = recentCount;
+    }
 
     // 絞り込みで一覧から消えても、編集中の対象は保つ
     public IReadOnlyList<string> SelectedIds { get; private set; } = [];
@@ -207,6 +219,12 @@ public partial class MainViewModel : ObservableObject
     partial void OnOtherTagSearchChanged(string value) => UpdateOtherTags();
 
     partial void OnUntaggedOnlyChanged(bool value) => ApplySearch();
+
+    // 決定ログ JB-3: お気に入りだけ(左の絞り込み)
+    [ObservableProperty]
+    public partial bool FavoritesOnly { get; set; }
+
+    partial void OnFavoritesOnlyChanged(bool value) => ApplySearch();
 
     private void UpdateOtherTags()
     {
@@ -301,7 +319,7 @@ public partial class MainViewModel : ObservableObject
     public bool HasDocuments => DocumentCount > 0;
 
     public bool IsFiltering => SearchText.Trim().Length > 0
-        || TagFilters.Any(t => t.State != TagFilterState.None) || UntaggedOnly
+        || TagFilters.Any(t => t.State != TagFilterState.None) || UntaggedOnly || FavoritesOnly
         || FieldFilters.Any(f => f.HasCondition)
         || SelectedRatingFilter != RatingChoices[0]
         || RegisteredFrom.Trim().Length > 0 || RegisteredTo.Trim().Length > 0
@@ -340,6 +358,7 @@ public partial class MainViewModel : ObservableObject
         {
             var names = new List<string>();
             if (SearchText.Trim().Length > 0) names.Add("キーワード");
+            if (FavoritesOnly) names.Add("お気に入りだけ");
             if (IncludeOldVersions) names.Add("旧版も表示");
             names.AddRange(ItemSections.Where(s => s.IsSet).Select(s => s.Group.Name));
             if (OtherTagsIsSet) names.Add(UntaggedOnly ? "未設定(タグなし)" : "タグ");
@@ -457,6 +476,63 @@ public partial class MainViewModel : ObservableObject
     // 決定ログ IA-3:「すべて」だけのときはタブの帯を出さない
     public bool HasTabs => Tabs.Count > 1;
 
+    // 決定ログ JB-6: 固定の「最近開いた」「お気に入り」タブを出すか(PC ごとの設定)
+    public bool ShowBuiltInTabs { get; set; } = true;
+
+    // 決定ログ JA-3:「最近開いた」タブに出す件数(10 か 30。PC ごとの設定)
+    public int RecentCount { get; set; } = 10;
+
+    [ObservableProperty]
+    public partial bool IsRecentTab { get; set; }
+
+    partial void OnSelectedTabChanged(MainTabChoice oldValue, MainTabChoice newValue) => IsRecentTab = newValue.IsRecent;
+
+    // 決定ログ JA-6: 履歴の詳細の画面に出すもの(開いた順の最大 100 件)
+    public IReadOnlyList<DocumentEntry> RecentHistory(int limit) => _index?.RecentlyViewed(limit) ?? [];
+
+    // ==== お気に入り(決定ログ JB-1〜JB-5) ====
+
+    // 一覧のカードの ☑ を押したとき。押したカードが選んでいるものに入っていれば、選んでいるものすべて
+    [RelayCommand]
+    private async Task ToggleFavoriteAsync(DocumentCard? card)
+    {
+        if (card is null)
+        {
+            return;
+        }
+        var ids = SelectedIds.Contains(card.Entry.Id) ? SelectedIds.ToList() : [card.Entry.Id];
+        await SetFavoriteAsync(ids, !card.Entry.IsFavorite);
+    }
+
+    // 詳細エリアの「お気に入り」のボタン:選んでいるものがすべてお気に入りなら外し、そうでなければ付ける
+    [RelayCommand]
+    private Task ToggleSelectedFavoriteAsync() => SetFavoriteAsync(SelectedIds.ToList(), !SelectedAreFavorites);
+
+    public bool SelectedAreFavorites => SelectedIds.Count > 0 && _index is not null
+        && SelectedIds.All(id => Results.FirstOrDefault(r => r.Entry.Id == id)?.Entry.IsFavorite == true);
+
+    public string FavoriteButtonText => SelectedAreFavorites ? "お気に入りから外す" : "お気に入りに追加";
+
+    public async Task SetFavoriteAsync(IReadOnlyList<string> ids, bool favorite)
+    {
+        if (ids.Count == 0)
+        {
+            return;
+        }
+        // 決定ログ JB-2: すぐ保存する。詳細で編集中の内容はそのまま残す(評価のワンクリック保存と同じ、DL-1)
+        await ChangeAsync(ids, connection => new DocumentRepository(connection).SetFavorite(ids, favorite));
+        using (var connection = PdfManagerDatabase.Open(DataFolder.DatabasePath))
+        {
+            _index = DocumentSearchIndex.Load(connection);
+        }
+        ApplySearch();
+        OnPropertyChanged(nameof(SelectedAreFavorites));
+        OnPropertyChanged(nameof(FavoriteButtonText));
+        ShowListMessage("お気に入り", ids.Count == 1
+            ? (favorite ? "お気に入りに追加しました。" : "お気に入りから外しました。")
+            : $"{ids.Count} 件を{(favorite ? "お気に入りに追加しました" : "お気に入りから外しました")}。");
+    }
+
     // 決定ログ IA-6: 取り込むときに初めから付けておくタグ(タブの条件のタグが 1 つだけのとき)
     public string? TabPresetTagName => SelectedTab.TagIds is [var only] ? _tags.FirstOrDefault(t => t.Id == only)?.Name : null;
 
@@ -475,7 +551,9 @@ public partial class MainViewModel : ObservableObject
         _switchingTab = true;
         try
         {
-            Tabs = [MainTabChoice.All, .. tabs.Select(t => new MainTabChoice(t.Id, t.Name, t.TagIds, t.GroupIds))];
+            // 決定ログ JA-2・JB-3・JB-6・JA-10: 帯の右側に固定の「お気に入り」「履歴」(履歴が右端。右寄せで並べるため、右端に来るものを先に置く)
+            Tabs = [MainTabChoice.All, .. tabs.Select(t => new MainTabChoice(t.Id, t.Name, t.TagIds, t.GroupIds)),
+                .. ShowBuiltInTabs ? new[] { MainTabChoice.Recent, MainTabChoice.Favorites } : []];
             SelectedTab = Tabs.FirstOrDefault(t => t.Id == selectedId) ?? MainTabChoice.All;
         }
         finally
@@ -548,6 +626,7 @@ public partial class MainViewModel : ObservableObject
         IncludedTagIds = TagFilters.Where(t => t.State == TagFilterState.Include).Select(t => t.Tag.Id).ToList(),
         ExcludedTagIds = TagFilters.Where(t => t.State == TagFilterState.Exclude).Select(t => t.Tag.Id).ToList(),
         UntaggedOnly = UntaggedOnly,
+        FavoritesOnly = FavoritesOnly,
         Fields = FieldFilters.Where(f => f.HasCondition)
             .Select(f => new SavedFieldCondition(f.Field.Id, f.Text, f.From, f.To, f.Options.Where(o => o.IsChecked).Select(o => o.Value).ToList()))
             .ToList(),
@@ -623,6 +702,7 @@ public partial class MainViewModel : ObservableObject
                 }
             }
             UntaggedOnly = condition.UntaggedOnly;
+            FavoritesOnly = condition.FavoritesOnly;
             foreach (var savedField in condition.Fields)
             {
                 if (FieldFilters.FirstOrDefault(f => f.Field.Id == savedField.FieldId) is not { } field)
@@ -1380,6 +1460,7 @@ public partial class MainViewModel : ObservableObject
             NeverViewedOnly = false;
             IncludeOldVersions = false;
             UntaggedOnly = false;
+            FavoritesOnly = false;
             SelectedStorageFilter = StorageFilters.FirstOrDefault();
         }
         finally
@@ -1404,6 +1485,9 @@ public partial class MainViewModel : ObservableObject
             ExcludedTagIds = TagFilters.Where(t => t.State == TagFilterState.Exclude).Select(t => t.Tag.Id).ToList(),
             // 決定ログ IA-1・IA-2: 開いているタブの条件を重ねる
             ScopeTagIds = SelectedTab.TagIds,
+            // 決定ログ JA-3・JB-3: 固定の「最近開いた」「お気に入り」タブ
+            RecentLimit = SelectedTab.IsRecent ? RecentCount : null,
+            FavoritesOnly = FavoritesOnly || SelectedTab.IsFavorites,
             UntaggedOnly = UntaggedOnly,
             FieldConditions = FieldFilters.Select(f => f.ToCondition()).OfType<FieldCondition>().ToList(),
             MinRating = SelectedRatingFilter.MinRating,
@@ -1421,7 +1505,13 @@ public partial class MainViewModel : ObservableObject
         };
         RegisteredError = registeredFromError ?? registeredToError;
         LastViewedError = viewedFromError ?? viewedToError;
-        _tabDocumentCount = SelectedTab.TagIds.Count == 0 ? (int)DocumentCount : _index.Search(new SearchQuery { ScopeTagIds = SelectedTab.TagIds }).Count;
+        _tabDocumentCount = SelectedTab.Id == 0 ? (int)DocumentCount
+            : _index.Search(new SearchQuery
+            {
+                ScopeTagIds = SelectedTab.TagIds,
+                RecentLimit = SelectedTab.IsRecent ? RecentCount : null,
+                FavoritesOnly = SelectedTab.IsFavorites,
+            }).Count;
 
         // 決定ログ S-6: 保存先の件数は、保存先の条件だけを除いた結果の中で数える
         var withoutStorage = _index.Search(query);
@@ -1506,6 +1596,8 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectionText));
         OnPropertyChanged(nameof(SelectedThumbnailPath));
         OnPropertyChanged(nameof(SelectedInfo));
+        OnPropertyChanged(nameof(SelectedAreFavorites));
+        OnPropertyChanged(nameof(FavoriteButtonText));
     }
 
     // 選択を変える前・別の画面を開く前・閉じる前に呼ぶ。false なら操作をやめる(決定ログ J-1)
@@ -1595,6 +1687,15 @@ public partial class MainViewModel : ObservableObject
                 UsageAnalytics.RecordView(connection, documentId, DateTimeOffset.UtcNow, UsageAnalytics.CurrentPc);
             }
         });
+        // 決定ログ JA-3:「最近開いた」タブを開いているときは、開いた PDF を先頭に出すため読み直す
+        if (IsRecentTab)
+        {
+            using (var connection = PdfManagerDatabase.Open(DataFolder.DatabasePath))
+            {
+                _index = DocumentSearchIndex.Load(connection);
+            }
+            ApplySearch();
+        }
         // 編集中の内容を消さないよう、保存していない変更がないときだけ表示を更新する
         if (!HasChanges && SelectedIds.Contains(documentId))
         {

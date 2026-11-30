@@ -266,7 +266,7 @@ public static class SubLibraryPull
     private const string CopiedColumns = """
         id, title, memo, file_hash, original_file_name, file_size, page_count, rating, view_count, last_viewed_at,
         series_id, version_no, storage_status, archive_volume_id, created_at, updated_at,
-        file_name, file_name_source_type, file_name_source_id, file_name_suffix, version_label
+        file_name, file_name_source_type, file_name_source_id, file_name_suffix, version_label, is_favorite
         """;
 
     private static void CopyDocuments(SqliteConnection main, SqliteTransaction transaction, string subId, DefinitionMaps maps, IReadOnlyList<string> ids)

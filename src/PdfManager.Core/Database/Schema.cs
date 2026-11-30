@@ -6,6 +6,9 @@ namespace PdfManager.Core.Database;
 // docs/03_データ設計.md に対応。全文検索用の FTS5 索引は M3(検索)で追加する。
 internal static class Schema
 {
+    // お気に入り(決定ログ JB-1〜JB-6)。タグ・評価とは別の印
+    public const string V13 = "ALTER TABLE documents ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0;";
+
     // メイン画面のタブ(決定ログ IA-1〜IA-9)。条件は「どれかのタグが付いている」(main_tab_tags)、
     // 左に出す項目(main_tab_groups。なければすべて)。タグ・グループを消すと、条件からも外れる
     public const string V12 = """

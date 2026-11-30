@@ -179,6 +179,18 @@
                     <ui:TextBlock DockPanel.Dock="Top" Text="メイン画面のタブ(このライブラリ)" FontTypography="BodyStrong" Margin="0,0,0,4" />
                     <ui:TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,8" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                   Text="店舗・報告書・飲食のように、メイン画面をタブで分けます。タブごとに条件のタグ(どれかが付いている PDF を出す)と、左に出す項目を選べます。いちばん左には「すべて」が常にあります。タブを作らなければ、今までどおりタブは出ません。" />
+                    <!-- 決定ログ JB-6・JA-3: 帯の右側の固定タブ(この PC の設定) -->
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <CheckBox x:Name="ShowBuiltInTabsBox" Content="「お気に入り」「履歴」のタブを出す(この PC)" Margin="0,0,16,0"
+                                  Checked="OnBuiltInTabsChanged" Unchecked="OnBuiltInTabsChanged" AutomationProperties.Name="「お気に入り」「履歴」のタブを出す" />
+                        <StackPanel Orientation="Horizontal">
+                            <ui:TextBlock Text="「履歴」タブに出す件数" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <ComboBox x:Name="RecentCountBox" MinWidth="100" SelectionChanged="OnBuiltInTabsChanged" AutomationProperties.Name="「履歴」タブに出す件数">
+                                <ComboBoxItem Content="10 件" Tag="10" />
+                                <ComboBoxItem Content="30 件" Tag="30" />
+                            </ComboBox>
+                        </StackPanel>
+                    </WrapPanel>
                     <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
                         <ui:Button Content="タブを追加" Appearance="Primary" Icon="{ui:SymbolIcon Add24}" Click="OnAddTabClick" Margin="0,0,8,8" AutomationProperties.Name="タブを追加" />
                         <ui:Button Content="条件のタグを選ぶ" Icon="{ui:SymbolIcon Tag24}" Click="OnTabTagsClick" Margin="0,0,8,8" AutomationProperties.Name="タブの条件のタグを選ぶ" />

@@ -22,13 +22,19 @@ public sealed record ViewPreferences(string Sort = "Registered", long? SortField
 // LastRunVersion: この PC で前回起動した PdfManager のバージョン(決定ログ HA-6。上がっていたら「更新しました」と知らせる)
 // ChildTagsCollapsed: 項目・タグ管理の「配下のタグ」の欄を畳んでいるか(決定ログ HC-7。初めは開いている)
 // LastMainTabs: ライブラリ ID ごとの、前回開いていたメイン画面のタブ(決定ログ IA-5。0 は「すべて」)
+// ShowBuiltInTabs: メイン画面に固定の「最近開いた」「お気に入り」タブを出すか(決定ログ JB-6。初めは出す)
+// RecentTabCount:「最近開いた」タブに出す件数(決定ログ JA-3。10 か 30、初めは 10)
 public sealed record AppSettings(string? LastLibraryFilePath, IReadOnlyList<RecentLibrary> RecentLibraries, ViewPreferences? View = null,
     bool ShowRegisterAll = false, int TagCollapseRank = AppSettings.DefaultTagCollapseRank, BackupPreferences? Backup = null,
     string? ExportFolder = null, bool UseTextTitleCandidates = true, bool DuplicateLooseMatch = false, bool RecordUsage = true,
     int ArchiveAlertPercent = AppSettings.DefaultArchiveAlertPercent, IReadOnlyDictionary<string, DateTimeOffset>? LastHandoffs = null,
-    string? LastRunVersion = null, bool ChildTagsCollapsed = false, IReadOnlyDictionary<string, long>? LastMainTabs = null)
+    string? LastRunVersion = null, bool ChildTagsCollapsed = false, IReadOnlyDictionary<string, long>? LastMainTabs = null,
+    bool ShowBuiltInTabs = true, int RecentTabCount = AppSettings.DefaultRecentTabCount)
 {
     public const int DefaultTagCollapseRank = 1;
+
+    // 決定ログ JA-3:「最近開いた」タブに出す件数(10 か 30)
+    public const int DefaultRecentTabCount = 10;
 
     // 決定ログ EA-6: メインのドライブの空きがこの % を切ったら、起動時に知らせる(0 は知らせない)
     public const int DefaultArchiveAlertPercent = 10;

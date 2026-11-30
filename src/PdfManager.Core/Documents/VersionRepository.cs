@@ -50,6 +50,11 @@ public sealed class VersionRepository(SqliteConnection connection)
         var next = Scalar<long>("SELECT MAX(version_no) FROM documents WHERE series_id = $series;", transaction, ("$series", seriesId)) + 1;
         Execute("UPDATE documents SET series_id = $series, version_no = $no WHERE id = $id;", transaction,
             ("$series", seriesId), ("$no", next), ("$id", newDocumentId));
+        // 決定ログ JB-4: 系列のどれかがお気に入りなら、新しい版もお気に入りにする(一覧に出るのは最新版のため)
+        Execute("""
+            UPDATE documents SET is_favorite = 1
+            WHERE id = $id AND EXISTS (SELECT 1 FROM documents WHERE series_id = $series AND id <> $id AND is_favorite = 1);
+            """, transaction, ("$id", newDocumentId), ("$series", seriesId));
         transaction.Commit();
     }
 

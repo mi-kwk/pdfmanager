@@ -49,7 +49,8 @@ public partial class MainWindow : FluentWindow
         }
         _storage = new StorageAccess(storage);
         _viewModel = new MainViewModel(library.DataFolder, _storage, new WpfUiDialogs(this), libraries.View, libraries.SaveView,
-            libraries.LastMainTab(library.Id), tabId => libraries.SetLastMainTab(library.Id, tabId));
+            libraries.LastMainTab(library.Id), tabId => libraries.SetLastMainTab(library.Id, tabId),
+            libraries.ShowBuiltInTabs, libraries.RecentTabCount);
         _viewModel.RecordUsage = libraries.RecordUsage;
         // ドライブをつないだ・外したときは、少し待ってからサブを探し直す
         _deviceChangeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
@@ -275,6 +276,12 @@ public partial class MainWindow : FluentWindow
         .ToList());
 
     private async void OpenInViewer(IReadOnlyList<(string Id, string Title, string FileName)> targets) => await OpenInViewerAsync(targets);
+
+    // 決定ログ JA-6: 履歴の詳細(最大 100 件)。閉じたら、開いた分を反映するため一覧を読み直す
+    private void OnHistoryClick(object sender, RoutedEventArgs e)
+    {
+        new HistoryWindow(_viewModel.RecentHistory(HistoryWindow.MaxItems), OpenInViewer) { Owner = this }.ShowDialog();
+    }
 
     // 決定ログ S-4: つながっていないサブの PDF は開けない(理由を表示する)。開けたものの数を返す
     private async Task<int> OpenInViewerAsync(IReadOnlyList<(string Id, string Title, string FileName)> targets)
@@ -998,6 +1005,7 @@ public partial class MainWindow : FluentWindow
             App.CurrentApp.SwitchLibrary(library);
             return;
         }
+        _viewModel.SetTabPreferences(_libraries.ShowBuiltInTabs, _libraries.RecentTabCount);
         _viewModel.Refresh();
         if (settings.ArchiveRequested)
         {
