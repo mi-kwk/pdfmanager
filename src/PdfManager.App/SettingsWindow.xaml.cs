@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using Microsoft.Win32;
 using PdfManager.App.Services;
+using PdfManager.Core.Catalog;
 using PdfManager.Core.Database;
 using PdfManager.Core.Documents;
 using PdfManager.Core.Library;
@@ -75,6 +76,7 @@ public partial class SettingsWindow : FluentWindow
         RecordUsageBox.IsChecked = libraries.RecordUsage;
         ArchiveAlertBox.SelectedItem = ArchiveAlertBox.Items.Cast<System.Windows.Controls.ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == libraries.ArchiveAlertPercent.ToString(System.Globalization.CultureInfo.InvariantCulture)) ?? ArchiveAlertBox.Items[2];
         LoadBackup();
+        LoadTabs();
         RefreshRecent();
         Loaded += async (_, _) =>
         {
@@ -239,6 +241,161 @@ public partial class SettingsWindow : FluentWindow
         if (IsLoaded)
         {
             _libraries.SetUseTextTitleCandidates(UseTextTitleCandidatesBox.IsChecked == true);
+        }
+    }
+
+    // ==== メイン画面のタブ(決定ログ IA-1〜IA-9) ====
+
+    private sealed record TabRow(MainTab Tab, string Detail)
+    {
+        public string Name => Tab.Name;
+    }
+
+    private void LoadTabs(long? selectId = null)
+    {
+        selectId ??= (TabList.SelectedItem as TabRow)?.Tab.Id;
+        IReadOnlyList<TabRow> rows;
+        using (var connection = PdfManagerDatabase.Open(_current.DataFolder.DatabasePath))
+        {
+            var catalog = new Core.Catalog.CatalogRepository(connection);
+            var tagNames = catalog.GetTags().ToDictionary(t => t.Id, t => t.Name);
+            var groupNames = catalog.GetGroups().ToDictionary(g => g.Id, g => g.Name);
+            rows = new MainTabRepository(connection).GetAll().Select(t => new TabRow(t,
+                    (t.TagIds.Count == 0 ? "条件:まだ選んでいません(すべての PDF を出します)" : "条件:" + string.Join("、", t.TagIds.Select(id => tagNames.GetValueOrDefault(id, "?"))) + " のどれかが付いている PDF")
+                    + " / 左の項目:" + (t.GroupIds.Count == 0 ? "すべて" : string.Join("、", t.GroupIds.Select(id => groupNames.GetValueOrDefault(id, "?"))))))
+                .ToList();
+        }
+        TabList.ItemsSource = rows;
+        TabList.SelectedItem = rows.FirstOrDefault(r => r.Tab.Id == selectId) ?? rows.FirstOrDefault();
+        NoTabsText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        TabList.Visibility = rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private async Task<TabRow?> SelectedTabAsync()
+    {
+        if (TabList.SelectedItem is TabRow row)
+        {
+            return row;
+        }
+        await _dialogs.ShowErrorAsync("タブを一覧から選んでください。", "メイン画面のタブ");
+        return null;
+    }
+
+    private async Task RunTabActionAsync(Action<MainTabRepository> action, long? selectId = null)
+    {
+        try
+        {
+            using (var connection = PdfManagerDatabase.Open(_current.DataFolder.DatabasePath))
+            {
+                action(new MainTabRepository(connection));
+            }
+        }
+        catch (Core.Catalog.CatalogException ex)
+        {
+            await _dialogs.ShowErrorAsync(ex.Message, "メイン画面のタブ");
+        }
+        LoadTabs(selectId);
+    }
+
+    private async void OnAddTabClick(object sender, RoutedEventArgs e)
+    {
+        if (_dialogs.AskText("タブを追加", "タブの名前(例:店舗、報告書、飲食)", "") is not { } name)
+        {
+            return;
+        }
+        long id = 0;
+        await RunTabActionAsync(r => id = r.Add(name));
+        if (id != 0)
+        {
+            LoadTabs(id);
+            // 続けて条件のタグを選んでもらう
+            await ChooseTabTagsAsync((TabList.SelectedItem as TabRow)!);
+        }
+    }
+
+    private async void OnTabTagsClick(object sender, RoutedEventArgs e)
+    {
+        if (await SelectedTabAsync() is { } row)
+        {
+            await ChooseTabTagsAsync(row);
+        }
+    }
+
+    // 決定ログ IA-2: 条件のタグ(どれかが付いている PDF を出す)
+    private async Task ChooseTabTagsAsync(TabRow row)
+    {
+        IReadOnlyList<Core.Catalog.TagSummary> tags;
+        using (var connection = PdfManagerDatabase.Open(_current.DataFolder.DatabasePath))
+        {
+            tags = new Core.Catalog.CatalogRepository(connection).GetTags();
+        }
+        var picks = tags.Select(t => new TagPick(t.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), t.Name, $"{t.GroupLabel} · {t.UsageCount:N0} 件")).ToList();
+        var chosen = _dialogs.ChooseTags($"タブ「{row.Name}」の条件のタグ",
+            "このタブには、選んだタグのどれかが付いている PDF を出します(複数選べます)。何も選ばなければ、すべての PDF を出します。",
+            picks, row.Tab.TagIds.Select(id => id.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList());
+        if (chosen is not null)
+        {
+            await RunTabActionAsync(r => r.SetTags(row.Tab.Id, chosen.Select(long.Parse)), row.Tab.Id);
+        }
+    }
+
+    // 決定ログ IA-4: 左に出す項目(何も選ばなければすべて)
+    private async void OnTabGroupsClick(object sender, RoutedEventArgs e)
+    {
+        if (await SelectedTabAsync() is not { } row)
+        {
+            return;
+        }
+        IReadOnlyList<Core.Catalog.TagGroup> items;
+        using (var connection = PdfManagerDatabase.Open(_current.DataFolder.DatabasePath))
+        {
+            items = new Core.Catalog.CatalogRepository(connection).GetGroups().Where(g => g.IsPinned).OrderBy(g => g.PinOrder).ToList();
+        }
+        if (items.Count == 0)
+        {
+            await _dialogs.ShowErrorAsync("項目(メイン画面の左に常に出すタググループ)がありません。「項目・タグ」の「項目」タブで作れます。", "メイン画面のタブ");
+            return;
+        }
+        var chosen = _dialogs.ChooseTags($"タブ「{row.Name}」の左に出す項目",
+            "このタブを開いたときに、メイン画面の左に出す項目を選びます。何も選ばなければ、すべての項目を出します。",
+            items.Select(g => new TagPick(g.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), g.Name, g.RankLabel)).ToList(),
+            row.Tab.GroupIds.Select(id => id.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList());
+        if (chosen is not null)
+        {
+            await RunTabActionAsync(r => r.SetGroups(row.Tab.Id, chosen.Select(long.Parse)), row.Tab.Id);
+        }
+    }
+
+    private async void OnRenameTabClick(object sender, RoutedEventArgs e)
+    {
+        if (await SelectedTabAsync() is { } row && _dialogs.AskText("タブの名前の変更", "新しい名前", row.Name) is { } name)
+        {
+            await RunTabActionAsync(r => r.Rename(row.Tab.Id, name), row.Tab.Id);
+        }
+    }
+
+    private async void OnMoveTabUpClick(object sender, RoutedEventArgs e)
+    {
+        if (await SelectedTabAsync() is { } row)
+        {
+            await RunTabActionAsync(r => r.Move(row.Tab.Id, -1), row.Tab.Id);
+        }
+    }
+
+    private async void OnMoveTabDownClick(object sender, RoutedEventArgs e)
+    {
+        if (await SelectedTabAsync() is { } row)
+        {
+            await RunTabActionAsync(r => r.Move(row.Tab.Id, 1), row.Tab.Id);
+        }
+    }
+
+    private async void OnDeleteTabClick(object sender, RoutedEventArgs e)
+    {
+        if (await SelectedTabAsync() is { } row
+            && await _dialogs.ConfirmAsync("タブの削除", $"タブ「{row.Name}」を削除しますか?\nPDF やタグは削除されません。", "削除する"))
+        {
+            await RunTabActionAsync(r => r.Delete(row.Tab.Id));
         }
     }
 

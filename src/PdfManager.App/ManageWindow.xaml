@@ -80,6 +80,16 @@
 
         <ui:TitleBar Grid.Row="0" Title="項目・タグ管理" ShowMinimize="False" ShowMaximize="False" />
 
+        <!-- 決定ログ IB-4: タグ設定(タググループ・タグ・補助項目・タブ)の書き出し・取り込み -->
+        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,0,16,0" Panel.ZIndex="1">
+            <ui:Button Content="タグ設定を書き出す" Icon="{ui:SymbolIcon ArrowExportLtr24}" Click="OnExportSettingsClick" Margin="0,0,8,0"
+                       AutomationProperties.Name="タグ設定を書き出す"
+                       ToolTip="タググループ・タグ(紐づけ・大分類・別名)・補助項目・メイン画面のタブを 1 つのファイルに書き出します(PDF は含みません)" />
+            <ui:Button Content="タグ設定を取り込む" Icon="{ui:SymbolIcon ArrowImport24}" Click="OnImportSettingsClick"
+                       AutomationProperties.Name="タグ設定を取り込む"
+                       ToolTip="書き出したタグ設定のファイルから、このライブラリにないものだけを足します" />
+        </StackPanel>
+
         <TabControl Grid.Row="1" Margin="16,0,16,16">
 
             <!-- ===== 項目(左に常に表示するタググループ、決定ログ Q-14) ===== -->

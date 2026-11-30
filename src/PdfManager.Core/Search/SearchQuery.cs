@@ -49,6 +49,9 @@ public sealed record SearchQuery
 
     public IReadOnlyCollection<long> ExcludedTagIds { get; init; } = [];
 
+    // 決定ログ IA-1・IA-2: メイン画面のタブの条件。どれかのタグが付いている文書だけ(空なら条件なし)。ほかの条件に重ねて効く
+    public IReadOnlyCollection<long> ScopeTagIds { get; init; } = [];
+
     // 決定ログ Q-5: タグが 1 つも付いていない(未設定)文書だけ
     public bool UntaggedOnly { get; init; }
 

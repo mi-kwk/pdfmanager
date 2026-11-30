@@ -102,10 +102,10 @@ public sealed class UpdateTests : IDisposable
         var db = info.DataFolder.DatabasePath;
         // 古い形の控えが前にもあれば、1 つだけ残す
         File.WriteAllText(db + ".v9.bak", "old");
-        // 1 つ前の形(V11 の親のタグの列がない)に戻す
+        // 1 つ前の形(V12 のメイン画面のタブの表がない)に戻す
         using (var connection = PdfManagerDatabase.Open(db))
         {
-            PdfManagerDatabase.Execute(connection, "DROP INDEX ix_tags_parent; ALTER TABLE tags DROP COLUMN parent_tag_id;");
+            PdfManagerDatabase.Execute(connection, "DROP TABLE main_tab_tags; DROP TABLE main_tab_groups; DROP TABLE main_tabs;");
             PdfManagerDatabase.Execute(connection, $"PRAGMA user_version = {PdfManagerDatabase.SchemaVersion - 1};");
         }
 

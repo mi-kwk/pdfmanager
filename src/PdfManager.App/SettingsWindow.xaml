@@ -28,11 +28,12 @@
 
         <!-- 画面に収まらないときはスクロールする(大きいときは、サブライブラリと最近使ったライブラリの欄が広がる) -->
         <ScrollViewer Grid.Row="1" x:Name="ContentScroll" Margin="16,0,16,16" VerticalScrollBarVisibility="Auto">
-        <Grid MinHeight="1100" Height="{Binding ViewportHeight, ElementName=ContentScroll}">
+        <Grid MinHeight="1380" Height="{Binding ViewportHeight, ElementName=ContentScroll}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="3*" MinHeight="370" />
                 <RowDefinition Height="2*" MinHeight="140" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
@@ -172,7 +173,39 @@
             </Border>
 
             <!-- この PC での設定:取り込み画面(決定ログ R-5、AA-1)とバックアップ(決定ログ BB-1〜BB-7) -->
-            <Grid Grid.Row="3" Margin="0,12,0,0">
+            <!-- 決定ログ IA-7: メイン画面のタブ(ライブラリに保存し、どの PC でも同じ) -->
+            <Border Grid.Row="3" Style="{StaticResource PaneBorder}" Margin="0,12,0,0">
+                <DockPanel>
+                    <ui:TextBlock DockPanel.Dock="Top" Text="メイン画面のタブ(このライブラリ)" FontTypography="BodyStrong" Margin="0,0,0,4" />
+                    <ui:TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,8" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                  Text="店舗・報告書・飲食のように、メイン画面をタブで分けます。タブごとに条件のタグ(どれかが付いている PDF を出す)と、左に出す項目を選べます。いちばん左には「すべて」が常にあります。タブを作らなければ、今までどおりタブは出ません。" />
+                    <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                        <ui:Button Content="タブを追加" Appearance="Primary" Icon="{ui:SymbolIcon Add24}" Click="OnAddTabClick" Margin="0,0,8,8" AutomationProperties.Name="タブを追加" />
+                        <ui:Button Content="条件のタグを選ぶ" Icon="{ui:SymbolIcon Tag24}" Click="OnTabTagsClick" Margin="0,0,8,8" AutomationProperties.Name="タブの条件のタグを選ぶ" />
+                        <ui:Button Content="左に出す項目を選ぶ" Icon="{ui:SymbolIcon TextBulletListLtr24}" Click="OnTabGroupsClick" Margin="0,0,8,8" AutomationProperties.Name="タブの左に出す項目を選ぶ" />
+                        <ui:Button Content="名前の変更" Icon="{ui:SymbolIcon Edit24}" Click="OnRenameTabClick" Margin="0,0,8,8" AutomationProperties.Name="タブの名前の変更" />
+                        <ui:Button Content="上へ" Icon="{ui:SymbolIcon ArrowUp24}" Click="OnMoveTabUpClick" Margin="0,0,8,8" AutomationProperties.Name="タブを上へ" />
+                        <ui:Button Content="下へ" Icon="{ui:SymbolIcon ArrowDown24}" Click="OnMoveTabDownClick" Margin="0,0,8,8" AutomationProperties.Name="タブを下へ" />
+                        <ui:Button Content="削除" Icon="{ui:SymbolIcon Delete24}" Click="OnDeleteTabClick" Margin="0,0,8,8" AutomationProperties.Name="タブを削除" />
+                    </WrapPanel>
+                    <Grid>
+                        <ui:TextBlock x:Name="NoTabsText" Text="タブはまだありません(メイン画面は「すべて」だけで、タブは表示されません)。" TextWrapping="Wrap"
+                                      Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4" />
+                        <ListBox x:Name="TabList" MaxHeight="220" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="メイン画面のタブの一覧">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="0,2">
+                                        <ui:TextBlock Text="{Binding Name}" FontTypography="BodyStrong" />
+                                        <ui:TextBlock Text="{Binding Detail}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </DockPanel>
+            </Border>
+
+            <Grid Grid.Row="4" Margin="0,12,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="12" />

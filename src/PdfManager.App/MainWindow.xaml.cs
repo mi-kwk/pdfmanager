@@ -48,7 +48,8 @@ public partial class MainWindow : FluentWindow
             // サブの状態は「確認」で取り直せる
         }
         _storage = new StorageAccess(storage);
-        _viewModel = new MainViewModel(library.DataFolder, _storage, new WpfUiDialogs(this), libraries.View, libraries.SaveView);
+        _viewModel = new MainViewModel(library.DataFolder, _storage, new WpfUiDialogs(this), libraries.View, libraries.SaveView,
+            libraries.LastMainTab(library.Id), tabId => libraries.SetLastMainTab(library.Id, tabId));
         _viewModel.RecordUsage = libraries.RecordUsage;
         // ドライブをつないだ・外したときは、少し待ってからサブを探し直す
         _deviceChangeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
@@ -695,7 +696,8 @@ public partial class MainWindow : FluentWindow
             return;
         }
         new ImportWindow(_viewModel.DataFolder, paths, showRegisterAll: _libraries.ShowRegisterAll, tagCollapseRank: _libraries.TagCollapseRank,
-            useTextTitleCandidates: _libraries.UseTextTitleCandidates, duplicateLoose: _libraries.DuplicateLooseMatch) { Owner = this }.ShowDialog();
+            useTextTitleCandidates: _libraries.UseTextTitleCandidates, duplicateLoose: _libraries.DuplicateLooseMatch,
+            presetTagName: _viewModel.TabPresetTagName) { Owner = this }.ShowDialog();
         _viewModel.Refresh();
     }
 
@@ -1017,7 +1019,7 @@ public partial class MainWindow : FluentWindow
         }
         // 決定ログ S-12: 項目・タグの定義の変更は、サブの文書の値にも関わる
         await _storage.RunAsync(s => s.BeginCatalogEdit());
-        new ManageWindow(_viewModel.DataFolder, s => _storage.Storage.IsAvailable(s), _libraries) { Owner = this }.ShowDialog();
+        new ManageWindow(_viewModel.DataFolder, s => _storage.Storage.IsAvailable(s), _libraries, _library) { Owner = this }.ShowDialog();
         var problems = await _storage.RunAsync(s => s.EndCatalogEdit());
         _viewModel.Refresh();
         if (problems.Count > 0)

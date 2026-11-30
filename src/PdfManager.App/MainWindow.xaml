@@ -334,14 +334,38 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <ui:TitleBar x:Name="AppTitleBar" Grid.Row="0" Title="PdfManager" />
 
+        <!-- 決定ログ IA-1〜IA-3: メイン画面のタブ(「すべて」だけのときは出さない)。タブは設定画面の「メイン画面のタブ」で作る -->
+        <ListBox Grid.Row="2" Margin="16,0,16,8" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}"
+                 AutomationProperties.Name="メイン画面のタブ"
+                 Visibility="{Binding HasTabs, Converter={StaticResource BoolToVisibility}}"
+                 ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+            <ListBox.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                    <Setter Property="Margin" Value="0,0,4,0" />
+                    <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+                </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <ui:TextBlock Text="{Binding Name}" FontTypography="BodyStrong" Margin="8,2" />
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+
         <!-- 下部:サブライブラリの接続状況(決定ログ S-1)。押すと設定画面を開く -->
-        <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="16,0,16,8"
+        <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="16,0,16,8"
                     Visibility="{Binding HasSubs, Converter={StaticResource BoolToVisibility}}">
             <ui:Button Appearance="Transparent" Padding="8,2" Icon="{ui:SymbolIcon HardDrive20}" Content="{Binding SubStatusText}"
                        Click="OnSubStatusClick" ToolTip="サブライブラリの接続状況(押すと設定画面を開きます)"
@@ -428,7 +452,7 @@
         </StackPanel>
 
         <!-- 3 分割:絞り込み / 一覧 / 詳細 -->
-        <Grid Grid.Row="2" Margin="16,0,16,16">
+        <Grid Grid.Row="3" Margin="16,0,16,16">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="280" MinWidth="220" />
                 <ColumnDefinition Width="8" />

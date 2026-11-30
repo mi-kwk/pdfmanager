@@ -33,13 +33,18 @@ public partial class ImportViewModel : ObservableObject, IDisposable
 
     private readonly DocumentDetail? _newVersionOf;
 
+    // 決定ログ IA-6: メイン画面のタブの条件のタグが 1 つだけのとき、取り込む PDF に初めから付けておくタグ
+    private readonly string? _presetTagName;
+
     // newVersionOf を渡すと、その文書の新しい版として 1 件だけ登録する(決定ログ N-1①、N-2)。
     // showRegisterAll は「すべて登録」ボタンを表示するか(設定画面で切り替える、決定ログ R-5)。tagCollapseRank はタグを選んだら畳む欄の順位(決定ログ AA-1)
     // useTextTitleCandidates はタイトルの候補に PDF の文字から作ったものも出すか(決定ログ DF-3)
     public ImportViewModel(DataFolder dataFolder, IUserDialogs dialogs, IEnumerable<string> paths, DocumentDetail? newVersionOf = null, bool showRegisterAll = false,
-        int tagCollapseRank = PdfManager.Core.Settings.AppSettings.DefaultTagCollapseRank, bool useTextTitleCandidates = true, bool duplicateLoose = false)
+        int tagCollapseRank = PdfManager.Core.Settings.AppSettings.DefaultTagCollapseRank, bool useTextTitleCandidates = true, bool duplicateLoose = false,
+        string? presetTagName = null)
     {
         _duplicateLoose = duplicateLoose;
+        _presetTagName = presetTagName;
         _newVersionOf = newVersionOf;
         _dataFolder = dataFolder;
         _service = new ImportService(dataFolder);
@@ -300,6 +305,10 @@ public partial class ImportViewModel : ObservableObject, IDisposable
                     if (_newVersionOf is not null)
                     {
                         CopyFromPreviousVersion(item, new DetailItem(_newVersionOf, _fields, Editor.TagKeyOf));
+                    }
+                    else if (_presetTagName is not null && Editor.EnsureTagKnown(_presetTagName) is var presetKey && !item.TagKeys.Contains(presetKey))
+                    {
+                        item.TagKeys.Add(presetKey);
                     }
                 }
                 NotifyCounts();

@@ -6,6 +6,27 @@ namespace PdfManager.Core.Database;
 // docs/03_データ設計.md に対応。全文検索用の FTS5 索引は M3(検索)で追加する。
 internal static class Schema
 {
+    // メイン画面のタブ(決定ログ IA-1〜IA-9)。条件は「どれかのタグが付いている」(main_tab_tags)、
+    // 左に出す項目(main_tab_groups。なければすべて)。タグ・グループを消すと、条件からも外れる
+    public const string V12 = """
+        CREATE TABLE main_tabs (
+            id              INTEGER PRIMARY KEY,
+            name            TEXT NOT NULL,
+            normalized_name TEXT NOT NULL UNIQUE,
+            sort_order      INTEGER NOT NULL
+        );
+        CREATE TABLE main_tab_tags (
+            tab_id INTEGER NOT NULL REFERENCES main_tabs(id) ON DELETE CASCADE,
+            tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+            PRIMARY KEY (tab_id, tag_id)
+        );
+        CREATE TABLE main_tab_groups (
+            tab_id   INTEGER NOT NULL REFERENCES main_tabs(id) ON DELETE CASCADE,
+            group_id INTEGER NOT NULL REFERENCES tag_groups(id) ON DELETE CASCADE,
+            PRIMARY KEY (tab_id, group_id)
+        );
+        """;
+
     // 同じグループの中の親のタグ(サブカテゴリ、決定ログ EC-1〜EC-9)。親は 1 つだけで、何段でも作れる。親を消すと子は親なしになる
     public const string V11 = """
         ALTER TABLE tags ADD COLUMN parent_tag_id INTEGER REFERENCES tags(id) ON DELETE SET NULL;

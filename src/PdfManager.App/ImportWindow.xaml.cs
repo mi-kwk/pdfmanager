@@ -16,12 +16,13 @@ public partial class ImportWindow : FluentWindow
     private bool _closeConfirmed;
 
     public ImportWindow(DataFolder dataFolder, IEnumerable<string> paths, PdfManager.Core.Documents.DocumentDetail? newVersionOf = null, bool showRegisterAll = false,
-        int tagCollapseRank = PdfManager.Core.Settings.AppSettings.DefaultTagCollapseRank, bool useTextTitleCandidates = true, bool duplicateLoose = false)
+        int tagCollapseRank = PdfManager.Core.Settings.AppSettings.DefaultTagCollapseRank, bool useTextTitleCandidates = true, bool duplicateLoose = false,
+        string? presetTagName = null)
     {
         InitializeComponent();
         WindowPlacement.KeepOnScreen(this);
         _dialogs = new WpfUiDialogs(this);
-        _viewModel = new ImportViewModel(dataFolder, _dialogs, paths, newVersionOf, showRegisterAll, tagCollapseRank, useTextTitleCandidates, duplicateLoose);
+        _viewModel = new ImportViewModel(dataFolder, _dialogs, paths, newVersionOf, showRegisterAll, tagCollapseRank, useTextTitleCandidates, duplicateLoose, presetTagName);
         // 決定ログ DH-4: 1 ページ目が似ている登録済みの PDF を並べて見せる
         _viewModel.ShowDuplicates = (item, matches) =>
         {

@@ -115,10 +115,14 @@ public partial class MainViewModel : ObservableObject
     private bool _suspendSearch;
     private bool _loadingDetails;
 
-    public MainViewModel(DataFolder dataFolder, StorageAccess storage, IUserDialogs dialogs, ViewPreferences view, Action<ViewPreferences> saveView)
+    // initialTabId・saveTab:前回開いていたタブと、タブを切り替えたときの記録(決定ログ IA-5。PC ごと)
+    public MainViewModel(DataFolder dataFolder, StorageAccess storage, IUserDialogs dialogs, ViewPreferences view, Action<ViewPreferences> saveView,
+        long? initialTabId = null, Action<long>? saveTab = null)
     {
         DataFolder = dataFolder;
         _storage = storage;
+        _initialTabId = initialTabId;
+        _saveTab = saveTab;
         _storage.Changed += OnStorageChanged;
         _dialogs = dialogs;
         _saveView = saveView;
@@ -307,7 +311,10 @@ public partial class MainViewModel : ObservableObject
     public bool HasNoResults => HasDocuments && Results.Count == 0;
 
     // 決定ログ FB-4: 絞っているときは「絞り込み中」と出す
-    public string ResultText => IsFiltering ? $"{Results.Count:N0} 件(絞り込み中・全 {DocumentCount:N0} 件)" : $"{Results.Count:N0} 件";
+    // 決定ログ IA-1: タブを開いているときの「全 N 件」は、そのタブの中の全件
+    public string ResultText => IsFiltering
+        ? $"{Results.Count:N0} 件(絞り込み中・{(SelectedTab.Id == 0 ? "" : $"「{SelectedTab.Name}」の")}全 {_tabDocumentCount:N0} 件)"
+        : $"{Results.Count:N0} 件";
 
     // ==== 設定中の検索条件(決定ログ FB-1〜FB-3) ====
 
@@ -431,6 +438,94 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
+    // ==== メイン画面のタブ(決定ログ IA-1〜IA-10) ====
+
+    private readonly Action<long>? _saveTab;
+    private long? _initialTabId;
+    private bool _switchingTab;
+
+    // タブごとの検索条件と並び順(IA-5。アプリを閉じるまで覚える)。キーは「すべて」が 0
+    private readonly Dictionary<long, (SavedSearchCondition Condition, SortOption? Sort, bool Descending)> _tabStates = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTabs))]
+    public partial IReadOnlyList<MainTabChoice> Tabs { get; set; } = [MainTabChoice.All];
+
+    [ObservableProperty]
+    public partial MainTabChoice SelectedTab { get; set; } = MainTabChoice.All;
+
+    // 決定ログ IA-3:「すべて」だけのときはタブの帯を出さない
+    public bool HasTabs => Tabs.Count > 1;
+
+    // 決定ログ IA-6: 取り込むときに初めから付けておくタグ(タブの条件のタグが 1 つだけのとき)
+    public string? TabPresetTagName => SelectedTab.TagIds is [var only] ? _tags.FirstOrDefault(t => t.Id == only)?.Name : null;
+
+    // 開いているタブの中の全件(「絞り込み中・全 N 件」に使う)
+    private int _tabDocumentCount;
+
+    private void LoadTabs()
+    {
+        IReadOnlyList<MainTab> tabs;
+        using (var connection = PdfManagerDatabase.Open(DataFolder.DatabasePath))
+        {
+            tabs = new MainTabRepository(connection).GetAll();
+        }
+        var selectedId = _initialTabId ?? SelectedTab.Id;
+        _initialTabId = null;
+        _switchingTab = true;
+        try
+        {
+            Tabs = [MainTabChoice.All, .. tabs.Select(t => new MainTabChoice(t.Id, t.Name, t.TagIds, t.GroupIds))];
+            SelectedTab = Tabs.FirstOrDefault(t => t.Id == selectedId) ?? MainTabChoice.All;
+        }
+        finally
+        {
+            _switchingTab = false;
+        }
+    }
+
+    partial void OnSelectedTabChanging(MainTabChoice oldValue, MainTabChoice newValue)
+    {
+        if (!_switchingTab && _index is not null)
+        {
+            _tabStates[oldValue.Id] = (CurrentCondition(), SelectedSort, SortDescending);
+        }
+    }
+
+    partial void OnSelectedTabChanged(MainTabChoice value)
+    {
+        if (_switchingTab || _index is null)
+        {
+            return;
+        }
+        _saveTab?.Invoke(value.Id);
+        _suspendSearch = true;
+        try
+        {
+            if (_tabStates.TryGetValue(value.Id, out var state))
+            {
+                ApplyCondition(state.Condition);
+                if (state.Sort is { } sort)
+                {
+                    SelectedSort = SortOptions.FirstOrDefault(o => (o.Key, o.FieldId) == (sort.Key, sort.FieldId)) ?? SelectedSort;
+                }
+                SortDescending = state.Descending;
+            }
+            else
+            {
+                ApplyCondition(new SavedSearchCondition());
+            }
+            // 決定ログ IA-4: 左に出す項目をタブに合わせる
+            LoadTagFilters(_tags, _groups);
+        }
+        finally
+        {
+            _suspendSearch = false;
+        }
+        UpdateOtherTags();
+        ApplySearch();
+    }
+
     // ==== 保存した検索(F-16、決定ログ X-1〜X-4) ====
 
     [ObservableProperty]
@@ -484,8 +579,21 @@ public partial class MainViewModel : ObservableObject
     // 決定ログ X-4: 今の条件をすべて置き換える。消えたタグなどは外して知らせる
     public async Task ApplySavedSearchAsync(SavedSearch saved)
     {
-        var condition = saved.Condition;
+        var missing = ApplyCondition(saved.Condition);
+        UpdateOtherTags();
+        ApplySearch();
+        ShowListMessage("保存した検索", $"「{saved.Name}」の条件で絞り込みました。");
+        if (missing > 0)
+        {
+            await _dialogs.ShowErrorAsync($"一部の条件は使えませんでした({missing} 件)。保存したあとで、タグ・補助項目・サブライブラリなどが削除された可能性があります。", "保存した検索");
+        }
+    }
+
+    // 条件を画面の入力欄に入れる(検索はしない)。使えなかった条件の数を返す。保存した検索とタブの切り替え(IA-5)で使う
+    private int ApplyCondition(SavedSearchCondition condition)
+    {
         var missing = 0;
+        var wasSuspended = _suspendSearch;
         _suspendSearch = true;
         try
         {
@@ -553,15 +661,9 @@ public partial class MainViewModel : ObservableObject
         }
         finally
         {
-            _suspendSearch = false;
+            _suspendSearch = wasSuspended;
         }
-        UpdateOtherTags();
-        ApplySearch();
-        ShowListMessage("保存した検索", $"「{saved.Name}」の条件で絞り込みました。");
-        if (missing > 0)
-        {
-            await _dialogs.ShowErrorAsync($"一部の条件は使えませんでした({missing} 件)。保存したあとで、タグ・補助項目・サブライブラリなどが削除された可能性があります。", "保存した検索");
-        }
+        return missing;
     }
 
     public Task RenameSavedSearchAsync(SavedSearch saved, string name) => RunSavedSearchAsync(r => r.Rename(saved.Id, name));
@@ -1075,6 +1177,7 @@ public partial class MainViewModel : ObservableObject
             var fields = catalog.GetFields().Where(f => f.Type != FieldType.Select).ToList();
             var tags = catalog.GetTags();
             var groups = catalog.GetGroups();
+            LoadTabs();
             LoadTagFilters(tags, groups);
 
             var currentSort = SelectedSort is { } sort ? (sort.Key, sort.FieldId)
@@ -1135,13 +1238,19 @@ public partial class MainViewModel : ObservableObject
         DeletePendingCount = store.Count(SetAsideKind.Delete);
     }
 
+    private IReadOnlyList<TagSummary> _tags = [];
+    private IReadOnlyList<TagGroup> _groups = [];
+
     private void LoadTagFilters(IReadOnlyList<TagSummary> tags, IReadOnlyList<TagGroup> groups)
     {
+        _tags = tags;
+        _groups = groups;
         var states = TagFilters.ToDictionary(t => t.Tag.Id, t => t.State);
         TagFilters = tags.Select(t => new TagFilterItem(t, states.GetValueOrDefault(t.Id), ApplySearch)).ToList();
-        // 決定ログ Q-14: 項目(左に常に表示するタググループ)
+        // 決定ログ Q-14: 項目(左に常に表示するタググループ)。決定ログ IA-4: タブで選んだ項目だけ(選んでいなければすべて)
         var searches = ItemSections.ToDictionary(s => s.Group.Id, s => s.Search);
-        ItemSections = groups.Where(g => g.IsPinned).OrderBy(g => g.PinOrder).ThenBy(g => g.Id)
+        var tabGroups = SelectedTab.GroupIds;
+        ItemSections = groups.Where(g => g.IsPinned && (tabGroups.Count == 0 || tabGroups.Contains(g.Id))).OrderBy(g => g.PinOrder).ThenBy(g => g.Id)
             .Select(g =>
             {
                 var items = WithoutUnused(TagFilters.Where(t => t.Tag.GroupId == g.Id), out var hidden);
@@ -1293,6 +1402,8 @@ public partial class MainViewModel : ObservableObject
             TagMode = IsTagAny ? TagMatchMode.Any : TagMatchMode.All,
             IncludedTagIds = TagFilters.Where(t => t.State == TagFilterState.Include).Select(t => t.Tag.Id).ToList(),
             ExcludedTagIds = TagFilters.Where(t => t.State == TagFilterState.Exclude).Select(t => t.Tag.Id).ToList(),
+            // 決定ログ IA-1・IA-2: 開いているタブの条件を重ねる
+            ScopeTagIds = SelectedTab.TagIds,
             UntaggedOnly = UntaggedOnly,
             FieldConditions = FieldFilters.Select(f => f.ToCondition()).OfType<FieldCondition>().ToList(),
             MinRating = SelectedRatingFilter.MinRating,
@@ -1310,6 +1421,7 @@ public partial class MainViewModel : ObservableObject
         };
         RegisteredError = registeredFromError ?? registeredToError;
         LastViewedError = viewedFromError ?? viewedToError;
+        _tabDocumentCount = SelectedTab.TagIds.Count == 0 ? (int)DocumentCount : _index.Search(new SearchQuery { ScopeTagIds = SelectedTab.TagIds }).Count;
 
         // 決定ログ S-6: 保存先の件数は、保存先の条件だけを除いた結果の中で数える
         var withoutStorage = _index.Search(query);

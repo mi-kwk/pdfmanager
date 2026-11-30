@@ -196,6 +196,10 @@ public sealed class DocumentSearchIndex
 
     private static bool MatchesTags(DocumentEntry entry, SearchQuery query)
     {
+        if (query.ScopeTagIds.Count > 0 && !query.ScopeTagIds.Any(entry.TagIds.Contains))
+        {
+            return false;
+        }
         if (query.UntaggedOnly && entry.TagIds.Count > 0)
         {
             return false;

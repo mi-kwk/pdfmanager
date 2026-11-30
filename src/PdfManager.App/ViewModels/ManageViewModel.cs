@@ -837,6 +837,13 @@ public partial class ManageViewModel : ObservableObject
         }
     }
 
+    // 決定ログ IB-3: タグ設定を取り込んだあとに読み直す
+    public void Reload()
+    {
+        ReloadAll();
+        ReloadFields(SelectedField?.Id);
+    }
+
     // ==== 共通 ====
 
     private async Task<bool> RunAsync(Action<CatalogRepository> action)

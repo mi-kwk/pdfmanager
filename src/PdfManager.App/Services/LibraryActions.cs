@@ -162,6 +162,24 @@ public sealed class LibraryActions(AppSettingsStore store)
         store.Save(Settings);
     }
 
+    // 決定ログ IA-5: 前回開いていたメイン画面のタブ(ライブラリごと)
+    public long? LastMainTab(Guid libraryId) =>
+        Settings.LastMainTabs?.TryGetValue(libraryId.ToString("D"), out var id) == true ? id : null;
+
+    public void SetLastMainTab(Guid libraryId, long tabId)
+    {
+        if (LastMainTab(libraryId) == tabId)
+        {
+            return;
+        }
+        var tabs = new Dictionary<string, long>(Settings.LastMainTabs ?? new Dictionary<string, long>())
+        {
+            [libraryId.ToString("D")] = tabId,
+        };
+        Settings = Settings with { LastMainTabs = tabs };
+        store.Save(Settings);
+    }
+
     // 決定ログ HC-7: 項目・タグ管理の「配下のタグ」の欄を畳んでいるか
     public bool ChildTagsCollapsed => Settings.ChildTagsCollapsed;
 

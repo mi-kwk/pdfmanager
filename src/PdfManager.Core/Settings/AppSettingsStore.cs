@@ -21,11 +21,12 @@ public sealed record ViewPreferences(string Sort = "Registered", long? SortField
 // LastHandoffs: ライブラリ ID ごとの、この PC で前回「受け渡し」を書き出した日時(決定ログ EB-8)
 // LastRunVersion: この PC で前回起動した PdfManager のバージョン(決定ログ HA-6。上がっていたら「更新しました」と知らせる)
 // ChildTagsCollapsed: 項目・タグ管理の「配下のタグ」の欄を畳んでいるか(決定ログ HC-7。初めは開いている)
+// LastMainTabs: ライブラリ ID ごとの、前回開いていたメイン画面のタブ(決定ログ IA-5。0 は「すべて」)
 public sealed record AppSettings(string? LastLibraryFilePath, IReadOnlyList<RecentLibrary> RecentLibraries, ViewPreferences? View = null,
     bool ShowRegisterAll = false, int TagCollapseRank = AppSettings.DefaultTagCollapseRank, BackupPreferences? Backup = null,
     string? ExportFolder = null, bool UseTextTitleCandidates = true, bool DuplicateLooseMatch = false, bool RecordUsage = true,
     int ArchiveAlertPercent = AppSettings.DefaultArchiveAlertPercent, IReadOnlyDictionary<string, DateTimeOffset>? LastHandoffs = null,
-    string? LastRunVersion = null, bool ChildTagsCollapsed = false)
+    string? LastRunVersion = null, bool ChildTagsCollapsed = false, IReadOnlyDictionary<string, long>? LastMainTabs = null)
 {
     public const int DefaultTagCollapseRank = 1;
 

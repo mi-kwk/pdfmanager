@@ -521,6 +521,9 @@ public sealed class CatalogRepository(SqliteConnection connection)
             UPDATE tags SET parent_tag_id = (SELECT parent_tag_id FROM tags WHERE id = $source)
                 WHERE id = $target AND parent_tag_id IS NULL AND (SELECT parent_tag_id FROM tags WHERE id = $source) <> $target;
             """, transaction, ("$target", targetTagId), ("$source", sourceTagId));
+        // 決定ログ IA-2: メイン画面のタブの条件も統合先に引き継ぐ
+        Execute("INSERT OR IGNORE INTO main_tab_tags (tab_id, tag_id) SELECT tab_id, $target FROM main_tab_tags WHERE tag_id = $source;",
+            transaction, ("$target", targetTagId), ("$source", sourceTagId));
         Execute("DELETE FROM tags WHERE id = $source;", transaction, ("$source", sourceTagId));
         RemoveInvalidLinks(transaction);
         RemoveInvalidParentTags(transaction);
