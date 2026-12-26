@@ -55,6 +55,9 @@ public sealed record SearchQuery
     // 決定ログ JB-3: お気に入りだけ
     public bool FavoritesOnly { get; init; }
 
+    // 決定ログ KA-8: 仮登録だけ
+    public bool ProvisionalOnly { get; init; }
+
     // 決定ログ JA-1〜JA-3: 最近開いた順の上位 N 件(旧版も含む)だけを対象にし、開いた順(新しい順)に並べる。null なら使わない
     public int? RecentLimit { get; init; }
 

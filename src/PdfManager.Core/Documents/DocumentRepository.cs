@@ -22,7 +22,9 @@ public sealed record NewDocument(
     FileNameSource FileNameSource = FileNameSource.None,
     long? FileNameSourceId = null,
     string FileNameSuffix = "",
-    string Memo = "");
+    string Memo = "",
+    // 決定ログ KA-1・KA-2: 仮登録
+    bool IsProvisional = false);
 
 public sealed record DocumentDetail(
     string Id,
@@ -40,7 +42,8 @@ public sealed record DocumentDetail(
     long ViewCount,
     DateTimeOffset? LastViewedAt,
     IReadOnlyDictionary<long, FieldValue> FieldValues,
-    IReadOnlyList<long> TagIds);
+    IReadOnlyList<long> TagIds,
+    bool IsProvisional = false);
 
 public sealed record DocumentUpdate(
     string Id,
@@ -148,8 +151,8 @@ public sealed class DocumentRepository(SqliteConnection connection)
 
         using (var command = Command(transaction, """
             INSERT INTO documents (id, title, memo, file_hash, original_file_name, file_size, page_count,
-                                   file_name, file_name_source_type, file_name_source_id, file_name_suffix, created_at, updated_at)
-            VALUES ($id, $title, $memo, $hash, $name, $size, $pages, $fileName, $sourceType, $sourceId, $suffix, $now, $now);
+                                   file_name, file_name_source_type, file_name_source_id, file_name_suffix, created_at, updated_at, is_provisional)
+            VALUES ($id, $title, $memo, $hash, $name, $size, $pages, $fileName, $sourceType, $sourceId, $suffix, $now, $now, $provisional);
             """))
         {
             command.Parameters.AddWithValue("$id", document.Id);
@@ -163,6 +166,7 @@ public sealed class DocumentRepository(SqliteConnection connection)
             command.Parameters.AddWithValue("$sourceType", SourceType(document.FileNameSource));
             command.Parameters.AddWithValue("$sourceId", (object?)document.FileNameSourceId ?? DBNull.Value);
             command.Parameters.AddWithValue("$suffix", document.FileNameSuffix);
+            command.Parameters.AddWithValue("$provisional", document.IsProvisional ? 1 : 0);
             command.Parameters.AddWithValue("$now", timestamp);
             command.ExecuteNonQuery();
         }
@@ -194,7 +198,7 @@ public sealed class DocumentRepository(SqliteConnection connection)
             using var command = connection.CreateCommand();
             command.CommandText = """
                 SELECT title, memo, rating, file_name, file_name_source_type, file_name_source_id, file_name_suffix,
-                       original_file_name, page_count, file_size, created_at, view_count, last_viewed_at
+                       original_file_name, page_count, file_size, created_at, view_count, last_viewed_at, is_provisional
                 FROM documents WHERE id = $id;
                 """;
             command.Parameters.AddWithValue("$id", id);
@@ -224,7 +228,8 @@ public sealed class DocumentRepository(SqliteConnection connection)
                 reader.GetInt64(11),
                 reader.IsDBNull(12) ? null : DateTimeOffset.Parse(reader.GetString(12), System.Globalization.CultureInfo.InvariantCulture),
                 ReadFieldValues(id),
-                ReadTagIds(id)));
+                ReadTagIds(id),
+                reader.GetBoolean(13)));
         }
         return details;
     }
@@ -275,6 +280,20 @@ public sealed class DocumentRepository(SqliteConnection connection)
     }
 
     // 決定ログ K-3: ビューアのタブで新しく開いたとき
+    // 決定ログ KA-5〜KA-7: 仮登録を正式登録にする(正式登録のものはそのまま)。仮登録に戻す操作はない
+    public void MakeFormal(IReadOnlyCollection<string> ids, DateTimeOffset now)
+    {
+        using var transaction = connection.BeginTransaction();
+        foreach (var id in ids)
+        {
+            using var command = Command(transaction, "UPDATE documents SET is_provisional = 0, updated_at = $now WHERE id = $id AND is_provisional = 1;");
+            command.Parameters.AddWithValue("$id", id);
+            command.Parameters.AddWithValue("$now", now.UtcDateTime.ToString("O"));
+            command.ExecuteNonQuery();
+        }
+        transaction.Commit();
+    }
+
     // 決定ログ JB-2: お気に入りの印を付ける・外す(複数まとめて)。版の系列があれば、系列ごと
     public void SetFavorite(IReadOnlyCollection<string> ids, bool favorite)
     {

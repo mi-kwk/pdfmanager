@@ -31,6 +31,9 @@ public sealed record SavedSearchCondition
     // 決定ログ JB-3: お気に入りだけ
     public bool FavoritesOnly { get; init; }
 
+    // 決定ログ KA-8: 仮登録だけ
+    public bool ProvisionalOnly { get; init; }
+
     public IReadOnlyList<SavedFieldCondition> Fields { get; init; } = [];
 
     public int? MinRating { get; init; }

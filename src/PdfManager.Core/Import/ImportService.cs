@@ -48,6 +48,9 @@ public sealed record ImportInput(
 
     // 決定ログ N-1①: この文書の新しい版として登録する
     public string? NewVersionOf { get; init; }
+
+    // 決定ログ KA-2: 仮登録として登録する
+    public bool IsProvisional { get; init; }
 }
 
 // 取り込みで選ばれたもの。画像・ZIP は PDF を作ってから取り込む(F-26、決定ログ Y-1)
@@ -215,7 +218,7 @@ public sealed class ImportService(DataFolder dataFolder)
             {
                 repository.Insert(
                     new NewDocument(documentId, input.Title, prepared.FileHash, prepared.OriginalFileName, prepared.FileSize, prepared.PageCount,
-                        input.FileName, input.FileNameSource, input.FileNameSourceId, input.FileNameSuffix, input.Memo),
+                        input.FileName, input.FileNameSource, input.FileNameSourceId, input.FileNameSuffix, input.Memo, input.IsProvisional),
                     prepared.PageTexts,
                     DateTimeOffset.UtcNow,
                     input.FieldValues,

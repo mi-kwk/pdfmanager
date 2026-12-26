@@ -383,14 +383,14 @@ public static class HandoffImporter
         var (sourceType, sourceId) = FileNameSource(document, definitions, types);
         Execute(connection, transaction, """
             INSERT INTO documents (id, title, memo, file_hash, original_file_name, file_size, page_count, rating, series_id, version_no,
-                                   created_at, updated_at, file_name, file_name_source_type, file_name_source_id, file_name_suffix, version_label)
+                                   created_at, updated_at, file_name, file_name_source_type, file_name_source_id, file_name_suffix, version_label, is_provisional)
             VALUES ($id, $title, $memo, $hash, $original, $size, $pages, $rating, $series, $version, $created, $updated,
-                    $fileName, $sourceType, $sourceId, $suffix, $label);
+                    $fileName, $sourceType, $sourceId, $suffix, $label, $provisional);
             """,
             ("$id", document.Id), ("$title", document.Title), ("$memo", document.Memo), ("$hash", document.FileHash), ("$original", document.OriginalFileName),
             ("$size", document.FileSize), ("$pages", document.PageCount), ("$rating", Math.Clamp(document.Rating, 0, 5)), ("$series", seriesId), ("$version", versionNo),
             ("$created", document.CreatedAt.UtcDateTime.ToString("O")), ("$updated", document.UpdatedAt.UtcDateTime.ToString("O")),
-            ("$fileName", document.FileName), ("$sourceType", sourceType), ("$sourceId", sourceId), ("$suffix", document.FileNameSuffix), ("$label", document.VersionLabel));
+            ("$fileName", document.FileName), ("$sourceType", sourceType), ("$sourceId", sourceId), ("$suffix", document.FileNameSuffix), ("$label", document.VersionLabel), ("$provisional", document.IsProvisional ? 1 : 0));
         foreach (var text in document.PageTexts)
         {
             Execute(connection, transaction, "INSERT OR IGNORE INTO page_texts (document_id, page_no, text, source) VALUES ($d, $p, $t, $s);",

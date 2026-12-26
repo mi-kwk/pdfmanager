@@ -219,6 +219,9 @@
                            ToolTip="選んでいる PDF を保留フォルダへ移します。あとでこの画面の「保留」から登録できます" />
                 <ui:Button Content="削除予定へ" Icon="{ui:SymbolIcon Delete24}" Margin="0,0,24,0" Command="{Binding SendToDeleteCommand}"
                            ToolTip="選んでいる PDF を削除予定フォルダへ移します(Delete キーでも移せます)。メイン画面の「削除予定」で確認してから消します" />
+                <!-- 決定ログ KA-2・KA-3: 仮登録(画面を開くたびにオフ) -->
+                <CheckBox Content="仮登録" IsChecked="{Binding IsProvisional}" VerticalAlignment="Center" Margin="0,0,12,0" AutomationProperties.Name="仮登録"
+                          ToolTip="オンにして登録すると、今の名前やタグのまま仮登録します。一覧では黄色の枠で表示され、あとでメイン画面の右側で「正式登録」にできます" />
                 <!-- 決定ログ R-5: 「すべて登録」は設定画面でオンにしたときだけ表示する -->
                 <ui:Button Content="{Binding RegisterAllText}" Icon="{ui:SymbolIcon SaveMultiple24}" Margin="0,0,8,0"
                            Command="{Binding RegisterAllCommand}" AutomationProperties.Name="すべて登録"

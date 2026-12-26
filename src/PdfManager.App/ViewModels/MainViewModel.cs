@@ -49,6 +49,9 @@ public sealed record DocumentCard(DocumentEntry Entry, string ThumbnailPath, str
 
     // 決定ログ JB-1: お気に入り(☑)
     public bool IsFavorite => Entry.IsFavorite;
+
+    // 決定ログ KA-4: 仮登録
+    public bool IsProvisional => Entry.IsProvisional;
 }
 
 // 詳細エリアの「版の履歴」の 1 行(決定ログ N-6)
@@ -226,6 +229,19 @@ public partial class MainViewModel : ObservableObject
 
     partial void OnFavoritesOnlyChanged(bool value) => ApplySearch();
 
+    // 決定ログ KA-8: 仮登録だけ(左の絞り込み)
+    [ObservableProperty]
+    public partial bool ProvisionalOnly { get; set; }
+
+    partial void OnProvisionalOnlyChanged(bool value) => ApplySearch();
+
+    // 開いているタブの中の仮登録の件数(ほかの条件には左右されない、残りの数)
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ProvisionalOnlyText))]
+    public partial int ProvisionalCount { get; set; }
+
+    public string ProvisionalOnlyText => $"仮登録だけ({ProvisionalCount:N0} 件)";
+
     private void UpdateOtherTags()
     {
         var search = DocumentSearchIndex.Normalize(OtherTagSearch.Trim());
@@ -319,7 +335,7 @@ public partial class MainViewModel : ObservableObject
     public bool HasDocuments => DocumentCount > 0;
 
     public bool IsFiltering => SearchText.Trim().Length > 0
-        || TagFilters.Any(t => t.State != TagFilterState.None) || UntaggedOnly || FavoritesOnly
+        || TagFilters.Any(t => t.State != TagFilterState.None) || UntaggedOnly || FavoritesOnly || ProvisionalOnly
         || FieldFilters.Any(f => f.HasCondition)
         || SelectedRatingFilter != RatingChoices[0]
         || RegisteredFrom.Trim().Length > 0 || RegisteredTo.Trim().Length > 0
@@ -359,6 +375,7 @@ public partial class MainViewModel : ObservableObject
             var names = new List<string>();
             if (SearchText.Trim().Length > 0) names.Add("キーワード");
             if (FavoritesOnly) names.Add("お気に入りだけ");
+            if (ProvisionalOnly) names.Add("仮登録だけ");
             if (IncludeOldVersions) names.Add("旧版も表示");
             names.AddRange(ItemSections.Where(s => s.IsSet).Select(s => s.Group.Name));
             if (OtherTagsIsSet) names.Add(UntaggedOnly ? "未設定(タグなし)" : "タグ");
@@ -401,6 +418,35 @@ public partial class MainViewModel : ObservableObject
     public partial string? ReadOnlyMessage { get; set; }
 
     public bool IsEditable => ReadOnlyMessage is null;
+
+    // ==== 正式登録(決定ログ KA-5〜KA-7) ====
+
+    // 選んでいる中に仮登録があるときだけ「正式登録」のチェックを出す
+    public bool HasProvisionalSelection => _detailItems.Any(i => i.Detail.IsProvisional);
+
+    public string ProvisionalText
+    {
+        get
+        {
+            var count = _detailItems.Count(i => i.Detail.IsProvisional);
+            return _detailItems.Count == 1
+                ? "この PDF は仮登録です。オンにして「保存」を押すと、正式登録になります(仮登録には戻せません)。"
+                : $"選んでいる {_detailItems.Count:N0} 件のうち {count:N0} 件が仮登録です。オンにして「保存」を押すと、まとめて正式登録になります(仮登録には戻せません)。";
+        }
+    }
+
+    // 「保存」を押したときに正式登録にするか
+    [ObservableProperty]
+    public partial bool MakeFormal { get; set; }
+
+    partial void OnMakeFormalChanged(bool value)
+    {
+        if (!_loadingDetails)
+        {
+            HasChanges = true;
+            SaveMessage = null;
+        }
+    }
 
     [ObservableProperty]
     public partial string? SaveMessage { get; set; }
@@ -627,6 +673,7 @@ public partial class MainViewModel : ObservableObject
         ExcludedTagIds = TagFilters.Where(t => t.State == TagFilterState.Exclude).Select(t => t.Tag.Id).ToList(),
         UntaggedOnly = UntaggedOnly,
         FavoritesOnly = FavoritesOnly,
+        ProvisionalOnly = ProvisionalOnly,
         Fields = FieldFilters.Where(f => f.HasCondition)
             .Select(f => new SavedFieldCondition(f.Field.Id, f.Text, f.From, f.To, f.Options.Where(o => o.IsChecked).Select(o => o.Value).ToList()))
             .ToList(),
@@ -703,6 +750,7 @@ public partial class MainViewModel : ObservableObject
             }
             UntaggedOnly = condition.UntaggedOnly;
             FavoritesOnly = condition.FavoritesOnly;
+            ProvisionalOnly = condition.ProvisionalOnly;
             foreach (var savedField in condition.Fields)
             {
                 if (FieldFilters.FirstOrDefault(f => f.Field.Id == savedField.FieldId) is not { } field)
@@ -1461,6 +1509,7 @@ public partial class MainViewModel : ObservableObject
             IncludeOldVersions = false;
             UntaggedOnly = false;
             FavoritesOnly = false;
+            ProvisionalOnly = false;
             SelectedStorageFilter = StorageFilters.FirstOrDefault();
         }
         finally
@@ -1488,6 +1537,7 @@ public partial class MainViewModel : ObservableObject
             // 決定ログ JA-3・JB-3: 固定の「最近開いた」「お気に入り」タブ
             RecentLimit = SelectedTab.IsRecent ? RecentCount : null,
             FavoritesOnly = FavoritesOnly || SelectedTab.IsFavorites,
+            ProvisionalOnly = ProvisionalOnly,
             UntaggedOnly = UntaggedOnly,
             FieldConditions = FieldFilters.Select(f => f.ToCondition()).OfType<FieldCondition>().ToList(),
             MinRating = SelectedRatingFilter.MinRating,
@@ -1505,13 +1555,15 @@ public partial class MainViewModel : ObservableObject
         };
         RegisteredError = registeredFromError ?? registeredToError;
         LastViewedError = viewedFromError ?? viewedToError;
-        _tabDocumentCount = SelectedTab.Id == 0 ? (int)DocumentCount
-            : _index.Search(new SearchQuery
-            {
-                ScopeTagIds = SelectedTab.TagIds,
-                RecentLimit = SelectedTab.IsRecent ? RecentCount : null,
-                FavoritesOnly = SelectedTab.IsFavorites,
-            }).Count;
+        var tabQuery = new SearchQuery
+        {
+            ScopeTagIds = SelectedTab.TagIds,
+            RecentLimit = SelectedTab.IsRecent ? RecentCount : null,
+            FavoritesOnly = SelectedTab.IsFavorites,
+        };
+        _tabDocumentCount = SelectedTab.Id == 0 ? (int)DocumentCount : _index.Search(tabQuery).Count;
+        // 「旧版も表示する」のときは、旧版の仮登録も数える(チェックしたときの件数と合わせる)
+        ProvisionalCount = _index.Search(tabQuery with { ProvisionalOnly = true, IncludeOldVersions = IncludeOldVersions }).Count;
 
         // 決定ログ S-6: 保存先の件数は、保存先の条件だけを除いた結果の中で数える
         var withoutStorage = _index.Search(query);
@@ -1586,6 +1638,7 @@ public partial class MainViewModel : ObservableObject
             VersionLabel = Versions.FirstOrDefault(v => v.IsCurrent)?.Info.Label ?? "";
             LoadLinks(connection);
         }
+        MakeFormal = false;
         _loadingDetails = false;
         HasChanges = false;
         // 保存したときは、この後で「保存しました」を表示し直す
@@ -1598,6 +1651,8 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedInfo));
         OnPropertyChanged(nameof(SelectedAreFavorites));
         OnPropertyChanged(nameof(FavoriteButtonText));
+        OnPropertyChanged(nameof(HasProvisionalSelection));
+        OnPropertyChanged(nameof(ProvisionalText));
     }
 
     // 選択を変える前・別の画面を開く前・閉じる前に呼ぶ。false なら操作をやめる(決定ログ J-1)
@@ -1638,12 +1693,14 @@ public partial class MainViewModel : ObservableObject
         var items = _detailItems.ToList();
         var label = VersionLabel;
         var hasVersions = HasVersions;
+        var formalIds = MakeFormal ? items.Where(i => i.Detail.IsProvisional).Select(i => i.Detail.Id).ToList() : [];
         var saved = await DetailSaver.SaveAsync(DataFolder, _storage, _dialogs, Editor, items, connection =>
         {
             if (items is [var single] && hasVersions)
             {
                 new VersionRepository(connection).SetLabel(single.Detail.Id, label);
             }
+            new DocumentRepository(connection).MakeFormal(formalIds, DateTimeOffset.UtcNow);
         });
         if (!saved)
         {
@@ -1651,7 +1708,8 @@ public partial class MainViewModel : ObservableObject
         }
         HasChanges = false;
         Refresh();
-        SaveMessage = items.Count == 1 ? "保存しました。" : $"{items.Count} 件を保存しました。";
+        SaveMessage = (items.Count == 1 ? "保存しました。" : $"{items.Count} 件を保存しました。")
+            + (formalIds.Count == 0 ? "" : items.Count == 1 ? "正式登録にしました。" : $"{formalIds.Count} 件を正式登録にしました。");
         return true;
     }
 

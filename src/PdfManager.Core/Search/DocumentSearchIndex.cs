@@ -40,6 +40,9 @@ public sealed record DocumentEntry(
     // 決定ログ JB-1: お気に入り
     public bool IsFavorite { get; init; }
 
+    // 決定ログ KA-1: 仮登録
+    public bool IsProvisional { get; init; }
+
     public string VersionText => SeriesId is null ? "" : VersionNames.Format(VersionNo, VersionLabel) + (IsLatest ? "" : "・旧版");
 
     // 保存先(決定ログ S-4、S-6)。null がメイン、文字列がサブライブラリの ID
@@ -103,7 +106,7 @@ public sealed class DocumentSearchIndex
             SELECT d.id, d.title, d.file_name, d.created_at, d.page_count, d.memo, d.rating, d.view_count, d.last_viewed_at,
                    d.series_id, d.version_no, d.version_label,
                    d.series_id IS NULL OR d.version_no = (SELECT MAX(version_no) FROM documents s WHERE s.series_id = d.series_id),
-                   d.archive_volume_id, d.is_favorite
+                   d.archive_volume_id, d.is_favorite, d.is_provisional
             FROM documents d ORDER BY d.created_at DESC, d.id;
             """,
             r =>
@@ -130,6 +133,7 @@ public sealed class DocumentSearchIndex
                     IsLatest = r.GetBoolean(12),
                     StorageId = r.IsDBNull(13) ? null : r.GetString(13),
                     IsFavorite = r.GetBoolean(14),
+                    IsProvisional = r.GetBoolean(15),
                     ChainPosition = chains.TryGetValue(id, out var chain) ? chain.Position : 0,
                     ChainLength = chains.TryGetValue(id, out var length) ? length.Length : 0,
                 };
@@ -158,7 +162,7 @@ public sealed class DocumentSearchIndex
             .Where(e => terms.All(t => e.Text.Contains(t, StringComparison.Ordinal)))
             .Select(e => e.Entry)
             .Where(e => (e.IsLatest || query.IncludeOldVersions || query.RecentLimit is not null) && (!query.FilterByStorage || e.StorageId == query.StorageId)
-                        && (!query.FavoritesOnly || e.IsFavorite)
+                        && (!query.FavoritesOnly || e.IsFavorite) && (!query.ProvisionalOnly || e.IsProvisional)
                         && MatchesTags(e, query) && MatchesFields(e, query.FieldConditions) && MatchesRatingAndDates(e, query));
         return query.RecentLimit is not null ? matches.OrderByDescending(e => e.LastViewedAt).ToList() : Sort(matches, query).ToList();
     }

@@ -57,7 +57,9 @@ public sealed record HandoffDocument(
     DateTimeOffset UpdatedAt,
     IReadOnlyList<string> Tags,
     IReadOnlyList<HandoffFieldValue> FieldValues,
-    IReadOnlyList<HandoffPageText> PageTexts);
+    IReadOnlyList<HandoffPageText> PageTexts,
+    // 決定ログ KA-9: 仮登録のまま渡す
+    bool IsProvisional = false);
 
 public sealed record HandoffFieldValue(string Field, string? Text, double? Number, string? Date);
 
@@ -113,7 +115,7 @@ public static class HandoffFormat
                        d.file_name_source_type,
                        CASE d.file_name_source_type WHEN 'tag' THEN (SELECT name FROM tags WHERE id = d.file_name_source_id)
                                                     WHEN 'field' THEN (SELECT name FROM fields WHERE id = d.file_name_source_id) END,
-                       d.file_name_suffix, d.version_label, d.series_id, s.name, d.version_no, d.created_at, d.updated_at
+                       d.file_name_suffix, d.version_label, d.series_id, s.name, d.version_no, d.created_at, d.updated_at, d.is_provisional
                 FROM documents d LEFT JOIN version_series s ON s.id = d.series_id WHERE d.id = $id;
                 """, id);
             if (row is null)
@@ -177,7 +179,7 @@ public static class HandoffFormat
             row[8] as string, row[9] as string, (string)row[10], (string)row[11], row[12] as string, row[13] as string,
             row[14] is DBNull or null ? null : Convert.ToInt32(row[14], CultureInfo.InvariantCulture),
             DateTimeOffset.Parse((string)row[15], CultureInfo.InvariantCulture), DateTimeOffset.Parse((string)row[16], CultureInfo.InvariantCulture),
-            tags, values, texts);
+            tags, values, texts, Convert.ToInt64(row[17], CultureInfo.InvariantCulture) != 0);
 
     private static object[]? Single(SqliteConnection connection, string sql, string id)
     {

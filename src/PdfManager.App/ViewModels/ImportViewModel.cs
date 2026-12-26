@@ -154,9 +154,14 @@ public partial class ImportViewModel : ObservableObject, IDisposable
 
     public int SelectedReadyCount => _selection.Count(i => i.IsRegistrable);
 
-    public string RegisterAllText => $"すべて登録({ReadyCount} 件)";
+    public string RegisterAllText => $"すべて{(IsProvisional ? "仮登録" : "登録")}({ReadyCount} 件)";
 
-    public string RegisterSelectedText => $"選択中を登録({SelectedReadyCount} 件)";
+    public string RegisterSelectedText => $"選択中を{(IsProvisional ? "仮登録" : "登録")}({SelectedReadyCount} 件)";
+
+    // 決定ログ KA-2・KA-3: オンにして登録すると、入力したまま仮登録にする。画面を開くたびにオフから始め、開いている間は続く
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RegisterAllText), nameof(RegisterSelectedText))]
+    public partial bool IsProvisional { get; set; }
 
     public string ListHeader => $"取り込み待ち({Items.Count(i => !i.IsHeld)} 件)";
 
@@ -443,6 +448,8 @@ public partial class ImportViewModel : ObservableObject, IDisposable
         }
 
         IsRegistering = true;
+        // 登録の途中でチェックを変えても、押したときの状態でそろえる
+        var provisional = IsProvisional;
         var registered = 0;
         var problems = new List<string>();
         ImportItem? lastWithInput = null;
@@ -463,6 +470,7 @@ public partial class ImportViewModel : ObservableObject, IDisposable
                     {
                         Memo = item.Memo,
                         NewVersionOf = _newVersionOf?.Id,
+                        IsProvisional = provisional,
                     };
                     var result = await Task.Run(() => _service.RegisterAsync(item.Prepared!, input));
                     if (result.WasDuplicate)
@@ -519,12 +527,13 @@ public partial class ImportViewModel : ObservableObject, IDisposable
             SelectNext(nextIndex, wasHeld);
         }
 
-        var message = $"{registered} 件を登録しました。続けて PDF を追加できます。";
+        var done = provisional ? "仮登録しました" : "登録しました";
+        var message = $"{registered} 件を{done}。続けて PDF を追加できます。";
         if (problems.Count > 0)
         {
             message += "\n" + string.Join("\n", problems.Take(MaxReportedProblems)) + (problems.Count > MaxReportedProblems ? $"\nほか {problems.Count - MaxReportedProblems} 件" : "");
         }
-        ShowResult(problems.Count > 0 ? InfoBarSeverity.Warning : InfoBarSeverity.Success, "登録しました", message);
+        ShowResult(problems.Count > 0 ? InfoBarSeverity.Warning : InfoBarSeverity.Success, done, message);
     }
 
     // 登録・移動したあとに次の PDF を選ぶ。同じまとまり(保留 / 取り込み待ち)の、その位置にある次のものを先に

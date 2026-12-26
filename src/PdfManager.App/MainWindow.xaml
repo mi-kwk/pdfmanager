@@ -224,8 +224,21 @@
         </ItemsPanelTemplate>
         <DataTemplate x:Key="CardTemplate">
             <StackPanel Width="156">
-                <Border Height="200" CornerRadius="4" BorderThickness="1" Background="White"
-                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                <!-- 決定ログ KA-4: 仮登録は黄色系の太い枠(選択中の青い枠はこの外側に出る) -->
+                <Border Height="200" CornerRadius="4" Background="White">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="BorderThickness" Value="1" />
+                            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsProvisional}" Value="True">
+                                    <Setter Property="BorderThickness" Value="4" />
+                                    <Setter Property="BorderBrush" Value="#FFF2A900" />
+                                    <Setter Property="ToolTip" Value="仮登録" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
                     <Grid>
                         <ui:SymbolIcon Symbol="DocumentPdf24" FontSize="40" Foreground="#99999999" />
                         <Image Source="{Binding ThumbnailPath, Converter={StaticResource Thumbnail}}" Stretch="Uniform" />
@@ -318,6 +331,11 @@
                     <!-- 決定ログ JB-1: お気に入り -->
                     <ui:SymbolIcon DockPanel.Dock="Left" Symbol="CheckboxChecked24" Filled="True" FontSize="16" Foreground="#FF107C10" Margin="0,0,6,0"
                                    ToolTip="お気に入り" Visibility="{Binding IsFavorite, Converter={StaticResource BoolToVisibility}}" />
+                    <!-- 決定ログ KA-4: リスト表示には枠がないので、文字で出す -->
+                    <Border DockPanel.Dock="Left" Margin="0,0,6,0" Padding="5,0" CornerRadius="4" VerticalAlignment="Center" Background="#FFF2A900"
+                            Visibility="{Binding IsProvisional, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="仮登録" Foreground="#FF1A1A1A" FontSize="11" />
+                    </Border>
                     <ui:TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" />
                 </DockPanel>
                 <ui:TextBlock Grid.Column="1" Text="{Binding FileName}" TextTrimming="CharacterEllipsis" ToolTip="{Binding FileName}" Margin="0,0,8,0"
@@ -559,6 +577,9 @@
                         <!-- 決定ログ JB-3: お気に入りだけ -->
                         <CheckBox Content="お気に入りだけ" IsChecked="{Binding FavoritesOnly}" Margin="0,0,0,4"
                                   ToolTip="お気に入り(緑の ☑)を付けた PDF だけを表示します" AutomationProperties.Name="お気に入りだけ" />
+                        <!-- 決定ログ KA-8: 仮登録だけ -->
+                        <CheckBox Content="{Binding ProvisionalOnlyText}" IsChecked="{Binding ProvisionalOnly}" Margin="0,0,0,4"
+                                  ToolTip="仮登録(黄色の枠)の PDF だけを表示します。件数は、開いているタブの中の仮登録の数です" AutomationProperties.Name="仮登録だけ" />
                         <CheckBox Content="旧版も表示する" IsChecked="{Binding IncludeOldVersions}" Margin="0,0,0,12"
                                   ToolTip="版のある PDF は、ふだんは最新版だけを表示します" AutomationProperties.Name="旧版も表示する" />
 
@@ -917,6 +938,16 @@
                                         BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                                         Visibility="{Binding SelectedInfo, Converter={StaticResource NullToCollapsed}}">
                                     <Image Source="{Binding SelectedThumbnailPath, Converter={StaticResource Thumbnail}}" Stretch="Uniform" />
+                                </Border>
+
+                                <!-- 決定ログ KA-5〜KA-7: 仮登録があるときだけ出す。「保存」で正式登録になる -->
+                                <Border Margin="0,12,0,0" Padding="12,8" CornerRadius="4" BorderThickness="2" BorderBrush="#FFF2A900"
+                                        IsEnabled="{Binding IsEditable}" Visibility="{Binding HasProvisionalSelection, Converter={StaticResource BoolToVisibility}}">
+                                    <StackPanel>
+                                        <CheckBox Content="正式登録" IsChecked="{Binding MakeFormal}" AutomationProperties.Name="正式登録" />
+                                        <ui:TextBlock Text="{Binding ProvisionalText}" FontSize="12" TextWrapping="Wrap"
+                                                      Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
                                 </Border>
 
                                 <views:DocumentEditorView DataContext="{Binding Editor}" IsEnabled="{Binding DataContext.IsEditable, RelativeSource={RelativeSource AncestorType=Window}}" />

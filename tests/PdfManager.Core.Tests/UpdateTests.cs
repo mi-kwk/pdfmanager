@@ -102,10 +102,10 @@ public sealed class UpdateTests : IDisposable
         var db = info.DataFolder.DatabasePath;
         // 古い形の控えが前にもあれば、1 つだけ残す
         File.WriteAllText(db + ".v9.bak", "old");
-        // 1 つ前の形(V13 のお気に入りの列がない)に戻す
+        // 1 つ前の形(V14 の仮登録の列がない)に戻す
         using (var connection = PdfManagerDatabase.Open(db))
         {
-            PdfManagerDatabase.Execute(connection, "ALTER TABLE documents DROP COLUMN is_favorite;");
+            PdfManagerDatabase.Execute(connection, "ALTER TABLE documents DROP COLUMN is_provisional;");
             PdfManagerDatabase.Execute(connection, $"PRAGMA user_version = {PdfManagerDatabase.SchemaVersion - 1};");
         }
 

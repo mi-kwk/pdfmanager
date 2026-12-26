@@ -4,7 +4,7 @@ namespace PdfManager.Core.Database;
 
 public static class PdfManagerDatabase
 {
-    public const int SchemaVersion = 13;
+    public const int SchemaVersion = 14;
 
     // 決定ログ HA-7: データベースを今の形にしたアプリのバージョン(library_meta に残す)。古いアプリで開かれたときに「何以降が必要か」を出すため
     public const string SchemaAppVersionKey = "schema_app_version";
@@ -101,6 +101,10 @@ public static class PdfManagerDatabase
         if (version < 13)
         {
             Execute(connection, Schema.V13, transaction);
+        }
+        if (version < 14)
+        {
+            Execute(connection, Schema.V14, transaction);
         }
         if (AppVersion is { } appVersion)
         {
