@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using PdfManager.Core.Update;
 
 namespace PdfManager.App.Services;
 
@@ -12,6 +13,8 @@ public static class SingleInstance
     // 起動を続けてよければ true。すでに画面のある PdfManager が動いていれば、それを前に出して false
     public static async Task<bool> EnsureAsync(IUserDialogs dialogs)
     {
+        // 決定ログ NA-3: 終了の処理に入ったまま残っているものは、保存も後片付けも済んでいるので、確認なしで片付ける
+        await Task.Run(() => EndStuck("起動時"));
         using var current = Process.GetCurrentProcess();
         var others = Process.GetProcessesByName(current.ProcessName)
             .Where(p => p.Id != current.Id && p.SessionId == current.SessionId)
@@ -19,7 +22,7 @@ public static class SingleInstance
         var deadline = DateTime.Now + StartupWait;
         while (true)
         {
-            others = others.Where(p => !HasExited(p)).ToList();
+            others = others.Where(p => ProcessEnder.GetState(p.Id) != ProcessState.Gone).ToList();
             if (others.Count == 0)
             {
                 return true;
@@ -52,30 +55,18 @@ public static class SingleInstance
         }
         foreach (var process in others)
         {
-            try
-            {
-                process.Kill();
-                var exited = process.WaitForExit(5000);
-                LifecycleLog.Write($"残っていた PdfManager [{process.Id}] を終了しました:{(exited ? "終わりました" : "5 秒たっても終わりません")}");
-            }
-            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
-            {
-                // すでに終わっていた、または終了できなかった。起動は続ける
-                LifecycleLog.Write($"残っていた PdfManager を終了できませんでした:{ex.Message}");
-            }
+            var exited = await Task.Run(() => ProcessEnder.End(process.Id, TimeSpan.FromSeconds(5)));
+            LifecycleLog.Write($"残っていた PdfManager [{process.Id}] を終了しました:{(exited ? "終わりました" : "5 秒たっても終わりません")}");
         }
         return true;
     }
 
-    private static bool HasExited(Process process)
+    // 終わりきらずに残っている PdfManager(更新に使う「〇〇.new.exe」なども含む)を片付けて、記録に残す(決定ログ NA-3・NA-4)
+    public static void EndStuck(string when)
     {
-        try
+        if (ProcessEnder.EndAllStuck("PdfManager", TimeSpan.FromSeconds(2)) is { Count: > 0 } ended)
         {
-            return process.HasExited;
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
-        {
-            return true;
+            LifecycleLog.Write($"{when}:終わりきらずに残っていた PdfManager を片付けました:{string.Join("、", ended)}");
         }
     }
 

@@ -3,6 +3,7 @@ using PdfManager.App.Services;
 using PdfManager.App.ViewModels;
 using PdfManager.Core.Library;
 using PdfManager.Core.Settings;
+using PdfManager.Core.Update;
 
 namespace PdfManager.App;
 
@@ -116,14 +117,21 @@ public partial class App : Application
         LifecycleLog.Write($"終了の処理(OnExit、終了コード {e.ApplicationExitCode})。残っている画面:{string.Join("、", Windows.Cast<Window>().Select(w => w.GetType().Name))}");
         // 決定ログ HA-1: 更新したばかりなら、新しい exe で起動し直す
         AppUpdater.RestartIfRequested();
-        StartExitWatchdog(e.ApplicationExitCode, "終了の処理");
+        // 決定ログ NA-1: ここまでで保存と後片付けはすべて終わっている。このあと Windows が部品を片付ける段階で止まり、
+        // プロセスが残って exe を上書きできなくなることがあるため、その段階を通らずに自分を終わらせる
+#if DEBUG
+        TestHooks.StickOnExitIfRequested();
+#endif
+        LifecycleLog.Write("プロセスを終わらせます");
+        ProcessEnder.EndSelf(e.ApplicationExitCode);
     }
 
     private static int _watchdogStarted;
 
     // 決定ログ BD-3(2026-11-03 に強めた): メイン画面を閉じた時点で見張りを始める。ビューアの後片付けなどで画面の処理が止まると
     // 終了の処理(OnExit)まで進まず、画面のない PdfManager が残って exe を上書きできなくなるため。
-    // 10 秒で Environment.Exit、それでも残れば 3 秒後にプロセスを終わらせる。強制的に終えたときは error.log に残す
+    // 10 秒たったら、OnExit と同じ方法で直接終わらせる(決定ログ NA-2。Environment.Exit は Windows の片付けの段階で止まることがある)。
+    // 強制的に終えたときは error.log に残す
     public static void StartExitWatchdog(int exitCode, string reason)
     {
         if (Interlocked.Exchange(ref _watchdogStarted, 1) == 1)
@@ -135,17 +143,8 @@ public partial class App : Application
         {
             Thread.Sleep(TimeSpan.FromSeconds(10));
             WriteLog($"PdfManager を閉じてから 10 秒たっても終わらなかったため、強制的に終了しました(きっかけ:{reason})。");
-            LifecycleLog.Write($"10 秒たっても終わらないため、Environment.Exit で終えます(スレッド {ThreadCount()} 本)");
-            var killer = new Thread(() =>
-            {
-                Thread.Sleep(TimeSpan.FromSeconds(3));
-                LifecycleLog.Write("Environment.Exit でも終わらないため、プロセスを終わらせます(Kill)");
-                System.Diagnostics.Process.GetCurrentProcess().Kill();
-                LifecycleLog.Write("Kill を呼んだあとも動いています");
-            })
-            { IsBackground = true, Name = "ExitKiller" };
-            killer.Start();
-            Environment.Exit(exitCode);
+            LifecycleLog.Write($"10 秒たっても終わらないため、プロセスを終わらせます(スレッド {ThreadCount()} 本)");
+            ProcessEnder.EndSelf(exitCode);
         })
         { IsBackground = true, Name = "ExitWatchdog" }.Start();
     }

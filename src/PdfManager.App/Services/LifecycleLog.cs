@@ -3,6 +3,7 @@ using System.IO;
 using System.Text;
 using System.Windows.Threading;
 using PdfManager.Core.Settings;
+using PdfManager.Core.Update;
 
 namespace PdfManager.App.Services;
 
@@ -66,6 +67,11 @@ public static class LifecycleLog
     private static string Describe(Process p)
     {
         var parts = new List<string> { p.ProcessName };
+        // 決定ログ NA-5: 閉じたあとに残ったもの(終了の処理に入ったまま消えないもの)かどうか
+        if (ProcessEnder.GetState(p.Id) == ProcessState.Exiting)
+        {
+            parts.Add("終了の処理の途中");
+        }
         Try(() => parts.Add($"起動 {p.StartTime:MM-dd HH:mm:ss}"));
         Try(() => parts.Add(p.MainWindowHandle == IntPtr.Zero ? "画面なし" : $"画面あり「{p.MainWindowTitle}」"));
         Try(() => parts.Add(p.Responding ? "応答あり" : "応答なし"));

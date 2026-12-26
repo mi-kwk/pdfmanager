@@ -153,6 +153,8 @@ public static class AppUpdater
         var target = args[index + 1];
         LifecycleLog.Write($"更新:前の PdfManager [{args[index + 2]}] が終わるのを待ちます");
         WaitForPrevious(args[index + 2]);
+        // 決定ログ NA-4: もっと前から残っているものも、exe をつかんでいて入れ替えの妨げになる
+        SingleInstance.EndStuck("更新");
         LifecycleLog.Write("更新:exe を入れ替えます");
         Exception? failure = null;
         // 前の PdfManager の後片付けで、exe がすぐには離されないことがあるため、少し待ってやり直す
@@ -192,14 +194,15 @@ public static class AppUpdater
         {
             return;
         }
-        try
+        // 終了の処理に入って止まっているものは待っても消えないため、少し待って片付ける。
+        // 動いているものは、10 秒の見張り(BD-3)で終わるまで待つ(決定ログ NA-4)
+        var deadline = DateTime.Now + TimeSpan.FromSeconds(30);
+        while (DateTime.Now < deadline && !ProcessEnder.WaitUntilGone(id, TimeSpan.FromMilliseconds(500)))
         {
-            using var previous = Process.GetProcessById(id);
-            previous.WaitForExit(TimeSpan.FromSeconds(30));
-        }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
-        {
-            // すでに終わっている
+            if (ProcessEnder.EndIfStuck(id, TimeSpan.FromSeconds(2)))
+            {
+                LifecycleLog.Write($"更新:終わりきらずに残っていた PdfManager [{id}] を片付けました");
+            }
         }
     }
 
