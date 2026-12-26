@@ -104,6 +104,7 @@ public partial class MainWindow : FluentWindow
             _viewer?.Close();
             _duplicateCheck?.Close();
             _analytics?.Close();
+            _favorites?.Close();
             Services.LifecycleLog.Write("メイン画面の後片付けが終わりました");
         };
     }
@@ -847,6 +848,25 @@ public partial class MainWindow : FluentWindow
         }) { Owner = this };
         _analytics.Closed += (_, _) => _analytics = null;
         _analytics.Show();
+    }
+
+    // 決定ログ LA-2: お気に入りの画面。メイン画面も操作できる状態で開く(1 つだけ)
+    private FavoritesWindow? _favorites;
+
+    private void OnFavoritesClick(object sender, RoutedEventArgs e)
+    {
+        if (_favorites is not null)
+        {
+            if (_favorites.WindowState == WindowState.Minimized)
+            {
+                _favorites.WindowState = WindowState.Normal;
+            }
+            _favorites.Activate();
+            return;
+        }
+        _favorites = new FavoritesWindow(_viewModel, OpenInViewer) { Owner = this };
+        _favorites.Closed += (_, _) => _favorites = null;
+        _favorites.Show();
     }
 
     private void OpenFromAnalytics(string documentId)

@@ -5,6 +5,8 @@ using PdfManager.Core.Update;
 namespace PdfManager.Core.Tests;
 
 // 決定ログ HA-1〜HA-7: exe の差し替えと、バージョンが変わったときのデータベースの扱い
+// PdfManagerDatabase.AppVersion(全体で 1 つの値)を書き換えるため、それを使う LibraryTests と同時に走らせない
+[Collection("AppVersion")]
 public sealed class UpdateTests : IDisposable
 {
     private const long Big = ExeUpdater.MinimumStandaloneSize;
@@ -102,10 +104,10 @@ public sealed class UpdateTests : IDisposable
         var db = info.DataFolder.DatabasePath;
         // 古い形の控えが前にもあれば、1 つだけ残す
         File.WriteAllText(db + ".v9.bak", "old");
-        // 1 つ前の形(V14 の仮登録の列がない)に戻す
+        // 1 つ前の形(V15 のお気に入り専用のタグの表がない)に戻す
         using (var connection = PdfManagerDatabase.Open(db))
         {
-            PdfManagerDatabase.Execute(connection, "ALTER TABLE documents DROP COLUMN is_provisional;");
+            PdfManagerDatabase.Execute(connection, "DROP TABLE favorite_tags;");
             PdfManagerDatabase.Execute(connection, $"PRAGMA user_version = {PdfManagerDatabase.SchemaVersion - 1};");
         }
 

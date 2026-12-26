@@ -1,0 +1,221 @@
+<ui:FluentWindow x:Class="PdfManager.App.FavoritesWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:conv="clr-namespace:PdfManager.App.Converters"
+                 Title="お気に入り"
+                 Width="1180" Height="760" MinWidth="860" MinHeight="500"
+                 WindowStartupLocation="CenterOwner"
+                 ShowInTaskbar="False"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="Mica"
+                 WindowCornerPreference="Round">
+    <ui:FluentWindow.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+        <conv:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibility" />
+        <conv:ThumbnailConverter x:Key="Thumbnail" />
+        <Style x:Key="PaneBorder" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="16" />
+        </Style>
+        <Style x:Key="Hint" TargetType="ui:TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+    </ui:FluentWindow.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <ui:TitleBar Title="お気に入り" />
+        <Grid Grid.Row="1" Margin="16,0,16,16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="250" />
+                <ColumnDefinition Width="8" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="8" />
+                <ColumnDefinition Width="300" />
+            </Grid.ColumnDefinitions>
+
+            <!-- 左:専用のタグで選別(決定ログ LA-3・LA-5) -->
+            <Border Style="{StaticResource PaneBorder}">
+                <DockPanel>
+                    <ui:TextBox DockPanel.Dock="Top" PlaceholderText="キーワードで検索" Icon="{ui:SymbolIcon Search24}" Margin="0,0,0,12"
+                                Text="{Binding Keywords, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="お気に入りのキーワード" />
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                        <ui:Button DockPanel.Dock="Right" Content="すべて表示" Command="{Binding ShowAllCommand}" Padding="8,3" AutomationProperties.Name="すべて表示" />
+                        <ui:TextBlock Text="お気に入りタグ" FontTypography="BodyStrong" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <ui:TextBlock DockPanel.Dock="Top" Text="チェックしたタグのどれかが付いている PDF を出します。" Style="{StaticResource Hint}" Margin="0,0,0,8" />
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding Tags}" AutomationProperties.Name="お気に入りタグの一覧">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel>
+                                        <ui:Button DockPanel.Dock="Right" Icon="{ui:SymbolIcon MoreHorizontal20}" Appearance="Transparent" Padding="4,2" Click="OnTagMenuClick"
+                                                   ToolTip="名前の変更・削除" AutomationProperties.Name="{Binding Label, StringFormat={}{0} のメニュー}"
+                                                   Visibility="{Binding CanEdit, Converter={StaticResource BoolToVisibility}}" />
+                                        <ui:TextBlock DockPanel.Dock="Right" Text="{Binding Count, StringFormat={}{0:N0}}" VerticalAlignment="Center" Margin="4,0"
+                                                      Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                        <CheckBox IsChecked="{Binding IsChecked}" AutomationProperties.Name="{Binding Label}">
+                                            <ui:TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Label}" />
+                                        </CheckBox>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+
+            <!-- 中央:お気に入りの PDF -->
+            <Border Grid.Column="2" Style="{StaticResource PaneBorder}">
+                <DockPanel>
+                    <ui:TextBlock DockPanel.Dock="Top" Text="{Binding ResultText}" FontTypography="BodyStrong" Margin="0,0,0,8" AutomationProperties.AutomationId="FavoriteCount" />
+                    <Grid>
+                        <ui:TextBlock Text="{Binding EmptyText}" Style="{StaticResource Hint}" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" />
+                        <ListBox x:Name="CardList" ItemsSource="{Binding Results}" SelectionMode="Extended" Background="Transparent" BorderThickness="0"
+                                 SelectionChanged="OnSelectionChanged" MouseDoubleClick="OnCardDoubleClick" PreviewKeyDown="OnCardKeyDown"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="お気に入りの一覧">
+                            <ListBox.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <ui:VirtualizingWrapPanel ItemSize="188,306" />
+                                </ItemsPanelTemplate>
+                            </ListBox.ItemsPanel>
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="Margin" Value="4" />
+                                    <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <Border x:Name="Frame" CornerRadius="8" BorderThickness="3" BorderBrush="Transparent" Background="Transparent" Padding="8">
+                                                    <ContentPresenter />
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                                                        <Setter TargetName="Frame" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Width="156">
+                                        <Border Height="200" CornerRadius="4" Background="White">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="BorderThickness" Value="1" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+                                                    <Style.Triggers>
+                                                        <!-- 仮登録の枠はメイン画面と同じ(決定ログ KA-4) -->
+                                                        <DataTrigger Binding="{Binding IsProvisional}" Value="True">
+                                                            <Setter Property="BorderThickness" Value="4" />
+                                                            <Setter Property="BorderBrush" Value="#FFF2A900" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <Grid>
+                                                <ui:SymbolIcon Symbol="DocumentPdf24" FontSize="40" Foreground="#99999999" />
+                                                <Image Source="{Binding ThumbnailPath, Converter={StaticResource Thumbnail}}" Stretch="Uniform" />
+                                            </Grid>
+                                        </Border>
+                                        <ui:TextBlock Text="{Binding Title}" Margin="0,6,0,0" TextWrapping="Wrap" MaxHeight="38" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" />
+                                        <ui:TextBlock Text="{Binding TagText}" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip="{Binding TagText}"
+                                                      Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </DockPanel>
+            </Border>
+
+            <!-- 右:選んだ PDF のお気に入りタグ(決定ログ LA-6。すぐ保存する) -->
+            <Border Grid.Column="4" Style="{StaticResource PaneBorder}">
+                <Grid>
+                    <ui:TextBlock Text="PDF を選ぶと、ここでお気に入りタグを付けられます(Ctrl・Shift で複数選択)" Style="{StaticResource Hint}"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
+                                  Visibility="{Binding HasSelection, Converter={StaticResource InverseBoolToVisibility}}" />
+                    <DockPanel Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisibility}}">
+                        <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+                            <ui:Button Content="開く" Appearance="Primary" Icon="{ui:SymbolIcon Open24}" HorizontalAlignment="Stretch" Click="OnOpenClick" Margin="0,0,0,8"
+                                       AutomationProperties.Name="お気に入りの PDF を開く" />
+                            <ui:Button Content="お気に入りから外す" HorizontalAlignment="Stretch" Command="{Binding UnfavoriteCommand}"
+                                       AutomationProperties.Name="この画面でお気に入りから外す" ToolTip="お気に入りから外します。付けているお気に入りタグも消えます">
+                                <ui:Button.Icon>
+                                    <ui:SymbolIcon Symbol="Heart24" Filled="True" Foreground="#FFE0245E" />
+                                </ui:Button.Icon>
+                            </ui:Button>
+                        </StackPanel>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel Margin="0,0,8,0">
+                                <ui:TextBlock Text="{Binding SelectionText}" FontTypography="BodyStrong" TextWrapping="Wrap" />
+                                <Border Height="180" CornerRadius="4" BorderThickness="1" Background="White" Margin="0,8,0,0" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                        Visibility="{Binding HasSingleSelection, Converter={StaticResource BoolToVisibility}}">
+                                    <Image Source="{Binding SelectedThumbnailPath, Converter={StaticResource Thumbnail}}" Stretch="Uniform" />
+                                </Border>
+
+                                <ui:TextBlock Text="お気に入りタグ" FontTypography="BodyStrong" Margin="0,16,0,6" />
+                                <ItemsControl ItemsSource="{Binding AssignedTags}" AutomationProperties.Name="付いているお気に入りタグ">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border CornerRadius="4" Margin="0,0,6,6" Padding="8,0,0,0" Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                                                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                                                <DockPanel>
+                                                    <ui:Button DockPanel.Dock="Right" Icon="{ui:SymbolIcon Dismiss16}" Appearance="Transparent" Padding="5,3" ToolTip="このタグを外す"
+                                                               Command="{Binding DataContext.RemoveTagCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                                                               AutomationProperties.Name="{Binding Name, StringFormat={}{0} を外す}" />
+                                                    <ui:TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="190" ToolTip="{Binding Label}" />
+                                                </DockPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <DockPanel Margin="0,4,0,0">
+                                    <ui:Button DockPanel.Dock="Right" Content="付ける" Command="{Binding AddTagCommand}" Margin="8,0,0,0" AutomationProperties.Name="お気に入りタグを付ける" />
+                                    <ui:TextBox PlaceholderText="例:202612ラーメン" Text="{Binding NewTagName, UpdateSourceTrigger=PropertyChanged}" KeyDown="OnNewTagKeyDown"
+                                                AutomationProperties.Name="新しいお気に入りタグ" />
+                                </DockPanel>
+                                <StackPanel Visibility="{Binding HasSuggestedTags, Converter={StaticResource BoolToVisibility}}">
+                                    <ui:TextBlock Text="使ったことのあるタグ(押すと付きます)" Style="{StaticResource Hint}" Margin="0,12,0,6" />
+                                    <ItemsControl ItemsSource="{Binding SuggestedTags}" AutomationProperties.Name="使ったことのあるタグ">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <ui:Button Padding="8,3" Margin="0,0,6,6" MaxWidth="240"
+                                                           Command="{Binding DataContext.AddTagCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                                                           AutomationProperties.Name="{Binding StringFormat={}{0} を付ける}">
+                                                    <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" />
+                                                </ui:Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                                <ui:TextBlock Text="お気に入りタグはすぐ保存されます。メイン画面のタグとは別のもので、メイン画面には出ません。" Style="{StaticResource Hint}" Margin="0,12,0,0" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</ui:FluentWindow>

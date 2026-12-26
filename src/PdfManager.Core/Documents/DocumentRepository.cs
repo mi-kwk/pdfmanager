@@ -305,7 +305,9 @@ public sealed class DocumentRepository(SqliteConnection connection)
             command.CommandText = """
                 UPDATE documents SET is_favorite = $favorite
                 WHERE id = $id OR (series_id IS NOT NULL AND series_id = (SELECT series_id FROM documents WHERE id = $id));
-                """;
+                """
+                // 決定ログ LA-7: 外したら、お気に入り専用のタグも消す
+                + (favorite ? "" : $"DELETE FROM favorite_tags WHERE document_id IN (SELECT id FROM documents WHERE {FavoriteTagRepository.SameSeries});");
             command.Parameters.AddWithValue("$favorite", favorite ? 1 : 0);
             command.Parameters.AddWithValue("$id", id);
             command.ExecuteNonQuery();

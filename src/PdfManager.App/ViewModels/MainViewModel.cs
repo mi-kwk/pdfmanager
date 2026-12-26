@@ -47,7 +47,7 @@ public sealed record DocumentCard(DocumentEntry Entry, string ThumbnailPath, str
 
     public bool HasChain => Entry.ChainLength > 0;
 
-    // 決定ログ JB-1: お気に入り(☑)
+    // 決定ログ JB-1・LA-1: お気に入り(♥)
     public bool IsFavorite => Entry.IsFavorite;
 
     // 決定ログ KA-4: 仮登録
@@ -520,10 +520,28 @@ public partial class MainViewModel : ObservableObject
     public partial MainTabChoice SelectedTab { get; set; } = MainTabChoice.All;
 
     // 決定ログ IA-3:「すべて」だけのときはタブの帯を出さない
-    public bool HasTabs => Tabs.Count > 1;
+    public bool HasTabs => Tabs.Count > 1 || ShowBuiltInTabs;
 
-    // 決定ログ JB-6: 固定の「最近開いた」「お気に入り」タブを出すか(PC ごとの設定)
+    // 決定ログ JB-6・LA-11: 固定の「履歴」タブを出すか(PC ごとの設定)。「お気に入り」は画面を開くボタンなので、いつも出す
     public bool ShowBuiltInTabs { get; set; } = true;
+
+    public bool ShowRecentTab => ShowBuiltInTabs;
+
+    // 左のタブの一覧で選んでいるもの。「履歴」は一覧の外のボタンなので null(一覧からの null は無視する)
+    public MainTabChoice? ListTab
+    {
+        get => SelectedTab.IsRecent ? null : SelectedTab;
+        set
+        {
+            if (value is not null)
+            {
+                SelectedTab = value;
+            }
+        }
+    }
+
+    [RelayCommand]
+    private void ShowRecent() => SelectedTab = MainTabChoice.Recent;
 
     // 決定ログ JA-3:「最近開いた」タブに出す件数(10 か 30。PC ごとの設定)
     public int RecentCount { get; set; } = 10;
@@ -531,14 +549,18 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsRecentTab { get; set; }
 
-    partial void OnSelectedTabChanged(MainTabChoice oldValue, MainTabChoice newValue) => IsRecentTab = newValue.IsRecent;
+    partial void OnSelectedTabChanged(MainTabChoice oldValue, MainTabChoice newValue)
+    {
+        IsRecentTab = newValue.IsRecent;
+        OnPropertyChanged(nameof(ListTab));
+    }
 
     // 決定ログ JA-6: 履歴の詳細の画面に出すもの(開いた順の最大 100 件)
     public IReadOnlyList<DocumentEntry> RecentHistory(int limit) => _index?.RecentlyViewed(limit) ?? [];
 
     // ==== お気に入り(決定ログ JB-1〜JB-5) ====
 
-    // 一覧のカードの ☑ を押したとき。押したカードが選んでいるものに入っていれば、選んでいるものすべて
+    // 一覧のカードの ♥ を押したとき。押したカードが選んでいるものに入っていれば、選んでいるものすべて
     [RelayCommand]
     private async Task ToggleFavoriteAsync(DocumentCard? card)
     {
@@ -559,14 +581,23 @@ public partial class MainViewModel : ObservableObject
 
     public string FavoriteButtonText => SelectedAreFavorites ? "お気に入りから外す" : "お気に入りに追加";
 
-    public async Task SetFavoriteAsync(IReadOnlyList<string> ids, bool favorite)
+    // dialogs:お気に入りの画面から呼ぶときは、その画面の上に確認を出す
+    public async Task SetFavoriteAsync(IReadOnlyList<string> ids, bool favorite, IUserDialogs? dialogs = null)
     {
         if (ids.Count == 0)
         {
             return;
         }
+        // 決定ログ LA-7: 外すとお気に入り専用のタグも消えて戻せないため、タグが付いているときだけ確かめる
+        if (!favorite && FavoriteTagsOf(ids) is { Count: > 0 } tags
+            && !await (dialogs ?? _dialogs).ConfirmAsync("お気に入りから外す",
+                (ids.Count == 1 ? "この PDF を" : $"選んでいる {ids.Count:N0} 件を") + "お気に入りから外しますか?\n\n"
+                + $"付けているお気に入りタグ({string.Join("、", tags.Take(5))}{(tags.Count > 5 ? $" ほか {tags.Count - 5} 個" : "")})も消えます。もう一度お気に入りにしても、タグは戻りません。", "外す"))
+        {
+            return;
+        }
         // 決定ログ JB-2: すぐ保存する。詳細で編集中の内容はそのまま残す(評価のワンクリック保存と同じ、DL-1)
-        await ChangeAsync(ids, connection => new DocumentRepository(connection).SetFavorite(ids, favorite));
+        await ChangeAsync(WithVersions(ids), connection => new DocumentRepository(connection).SetFavorite(ids, favorite));
         using (var connection = PdfManagerDatabase.Open(DataFolder.DatabasePath))
         {
             _index = DocumentSearchIndex.Load(connection);
@@ -577,6 +608,46 @@ public partial class MainViewModel : ObservableObject
         ShowListMessage("お気に入り", ids.Count == 1
             ? (favorite ? "お気に入りに追加しました。" : "お気に入りから外しました。")
             : $"{ids.Count} 件を{(favorite ? "お気に入りに追加しました" : "お気に入りから外しました")}。");
+        FavoritesChanged?.Invoke();
+    }
+
+    // ==== お気に入りの画面(決定ログ LA-2〜LA-9) ====
+
+    // お気に入りや一覧が変わったとき(お気に入りの画面を読み直してもらう)
+    public event Action? FavoritesChanged;
+
+    // お気に入りの PDF(最新版だけ、登録日の新しい順)
+    public IReadOnlyList<DocumentCard> FavoriteCards(string keywords = "") =>
+        _index?.Search(new SearchQuery { FavoritesOnly = true, Keywords = keywords }).Select(ToCard).ToList() ?? [];
+
+    private DocumentCard ToCard(DocumentEntry e) => e.StorageId is null
+        ? new DocumentCard(e, DataFolder.GetThumbnailPath(e.Id))
+        : new DocumentCard(e, DataFolder.GetThumbnailPath(e.Id), Storage.StorageName(e.StorageId), !Storage.IsAvailable(e.StorageId));
+
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> LoadFavoriteTags()
+    {
+        using var connection = PdfManagerDatabase.Open(DataFolder.DatabasePath);
+        return new FavoriteTagRepository(connection).GetAll();
+    }
+
+    // お気に入り専用のタグの変更。サブにある文書は、サブにも書き込む
+    public async Task ChangeFavoriteTagsAsync(IReadOnlyList<string> ids, Action<FavoriteTagRepository> change)
+    {
+        await ChangeAsync(WithVersions(ids), connection => change(new FavoriteTagRepository(connection)));
+        FavoritesChanged?.Invoke();
+    }
+
+    private List<string> FavoriteTagsOf(IReadOnlyList<string> ids)
+    {
+        var all = LoadFavoriteTags();
+        return FavoriteTagRepository.Order(WithVersions(ids).SelectMany(id => all.GetValueOrDefault(id) ?? []).Distinct()).ToList();
+    }
+
+    // 版の系列ごとに変わるので、サブへ書き込む対象に旧版も入れる
+    private IReadOnlyList<string> WithVersions(IReadOnlyList<string> ids)
+    {
+        using var connection = PdfManagerDatabase.Open(DataFolder.DatabasePath);
+        return new SubLibraryRepository(connection).ExpandToSeries(ids);
     }
 
     // 決定ログ IA-6: 取り込むときに初めから付けておくタグ(タブの条件のタグが 1 つだけのとき)
@@ -597,10 +668,8 @@ public partial class MainViewModel : ObservableObject
         _switchingTab = true;
         try
         {
-            // 決定ログ JA-2・JB-3・JB-6・JA-10: 帯の右側に固定の「お気に入り」「履歴」(履歴が右端。右寄せで並べるため、右端に来るものを先に置く)
-            Tabs = [MainTabChoice.All, .. tabs.Select(t => new MainTabChoice(t.Id, t.Name, t.TagIds, t.GroupIds)),
-                .. ShowBuiltInTabs ? new[] { MainTabChoice.Recent, MainTabChoice.Favorites } : []];
-            SelectedTab = Tabs.FirstOrDefault(t => t.Id == selectedId) ?? MainTabChoice.All;
+            Tabs = [MainTabChoice.All, .. tabs.Select(t => new MainTabChoice(t.Id, t.Name, t.TagIds, t.GroupIds))];
+            SelectedTab = selectedId == MainTabChoice.Recent.Id && ShowBuiltInTabs ? MainTabChoice.Recent : Tabs.FirstOrDefault(t => t.Id == selectedId) ?? MainTabChoice.All;
         }
         finally
         {
@@ -1339,6 +1408,7 @@ public partial class MainViewModel : ObservableObject
         UpdateSetAsideCounts();
         ApplySearch();
         LoadDetails();
+        FavoritesChanged?.Invoke();
     }
 
     // ==== 保留・削除予定の件数(決定ログ DD-6・DD-7) ====
@@ -1534,9 +1604,9 @@ public partial class MainViewModel : ObservableObject
             ExcludedTagIds = TagFilters.Where(t => t.State == TagFilterState.Exclude).Select(t => t.Tag.Id).ToList(),
             // 決定ログ IA-1・IA-2: 開いているタブの条件を重ねる
             ScopeTagIds = SelectedTab.TagIds,
-            // 決定ログ JA-3・JB-3: 固定の「最近開いた」「お気に入り」タブ
+            // 決定ログ JA-3: 固定の「履歴」タブ
             RecentLimit = SelectedTab.IsRecent ? RecentCount : null,
-            FavoritesOnly = FavoritesOnly || SelectedTab.IsFavorites,
+            FavoritesOnly = FavoritesOnly,
             ProvisionalOnly = ProvisionalOnly,
             UntaggedOnly = UntaggedOnly,
             FieldConditions = FieldFilters.Select(f => f.ToCondition()).OfType<FieldCondition>().ToList(),
@@ -1559,7 +1629,6 @@ public partial class MainViewModel : ObservableObject
         {
             ScopeTagIds = SelectedTab.TagIds,
             RecentLimit = SelectedTab.IsRecent ? RecentCount : null,
-            FavoritesOnly = SelectedTab.IsFavorites,
         };
         _tabDocumentCount = SelectedTab.Id == 0 ? (int)DocumentCount : _index.Search(tabQuery).Count;
         // 「旧版も表示する」のときは、旧版の仮登録も数える(チェックしたときの件数と合わせる)
@@ -1576,10 +1645,7 @@ public partial class MainViewModel : ObservableObject
             ? withoutStorage.Where(e => e.StorageId == storage.StorageId).ToList()
             : withoutStorage;
         ResultsReplacing?.Invoke();
-        Results = results.Select(e => e.StorageId is null
-                ? new DocumentCard(e, DataFolder.GetThumbnailPath(e.Id))
-                : new DocumentCard(e, DataFolder.GetThumbnailPath(e.Id), Storage.StorageName(e.StorageId), !Storage.IsAvailable(e.StorageId)))
-            .ToList();
+        Results = results.Select(ToCard).ToList();
 
         // 決定ログ L-3: 今の結果の中での件数
         var tagCounts = DocumentSearchIndex.CountTags(results);

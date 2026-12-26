@@ -184,6 +184,9 @@ public static class SubLibrarySync
             DELETE FROM sub.document_tags WHERE document_id IN (SELECT id FROM temp.push_targets);
             INSERT INTO sub.document_tags (document_id, tag_id)
                 SELECT document_id, tag_id FROM main.document_tags WHERE document_id IN (SELECT id FROM temp.push_targets);
+            DELETE FROM sub.favorite_tags WHERE document_id IN (SELECT id FROM temp.push_targets);
+            INSERT INTO sub.favorite_tags (document_id, name, normalized_name)
+                SELECT document_id, name, normalized_name FROM main.favorite_tags WHERE document_id IN (SELECT id FROM temp.push_targets);
             DELETE FROM sub.document_links WHERE from_id IN (SELECT id FROM temp.push_targets) OR to_id IN (SELECT id FROM temp.push_targets);
             INSERT OR IGNORE INTO sub.document_links (from_id, to_id, type)
                 SELECT from_id, to_id, type FROM main.document_links

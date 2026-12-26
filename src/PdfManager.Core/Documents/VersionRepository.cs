@@ -55,8 +55,16 @@ public sealed class VersionRepository(SqliteConnection connection)
             UPDATE documents SET is_favorite = 1
             WHERE id = $id AND EXISTS (SELECT 1 FROM documents WHERE series_id = $series AND id <> $id AND is_favorite = 1);
             """, transaction, ("$id", newDocumentId), ("$series", seriesId));
+        AlignFavoriteTags(seriesId, transaction);
         transaction.Commit();
     }
+
+    // 決定ログ LA-9: お気に入り専用のタグを、系列のお気に入りの文書すべてにそろえる
+    private void AlignFavoriteTags(string seriesId, SqliteTransaction transaction) => Execute("""
+        INSERT OR IGNORE INTO favorite_tags (document_id, name, normalized_name)
+        SELECT d.id, t.name, t.normalized_name FROM documents d, favorite_tags t
+        WHERE d.series_id = $series AND d.is_favorite = 1 AND t.document_id IN (SELECT id FROM documents WHERE series_id = $series);
+        """, transaction, ("$series", seriesId));
 
     // 決定ログ N-1②: 選んだ文書(と、それらがすでに属している版系列の文書)を登録日の古い順に 1 つの版系列にする
     public void Group(IReadOnlyCollection<string> documentIds)
@@ -88,6 +96,12 @@ public sealed class VersionRepository(SqliteConnection connection)
             .ToList();
         var target = seriesIds.FirstOrDefault() ?? CreateSeries(ordered[0], transaction);
         Renumber(target, ordered, transaction);
+        // 決定ログ LA-9: どれかがお気に入りなら、まとめた系列の全部をお気に入りにする(一覧に出るのは最新版だけのため、見えなくならないように)
+        Execute("""
+            UPDATE documents SET is_favorite = 1
+            WHERE series_id = $series AND EXISTS (SELECT 1 FROM documents WHERE series_id = $series AND is_favorite = 1);
+            """, transaction, ("$series", target));
+        AlignFavoriteTags(target, transaction);
         DeleteEmptySeries(transaction);
         transaction.Commit();
     }

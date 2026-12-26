@@ -257,18 +257,18 @@
                                 Style="{StaticResource StorageBadge}" Visibility="{Binding HasStorage, Converter={StaticResource BoolToVisibility}}">
                             <TextBlock Text="{Binding StorageText}" Foreground="White" FontSize="11" />
                         </Border>
-                        <!-- 決定ログ JB-1・JB-2: お気に入りは緑の ☑ を半透明で重ねる。押すと付ける・外す(付いていないときは、カードにマウスを乗せると薄く出る) -->
+                        <!-- 決定ログ JB-1・JB-2: お気に入りは赤い ♥ を半透明で重ねる(決定ログ LA-1)。押すと付ける・外す(付いていないときは、カードにマウスを乗せると薄く出る) -->
                         <Button HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="4" Cursor="Hand" Focusable="False"
                                 Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}"
                                 AutomationProperties.Name="{Binding Title, StringFormat={}{0} のお気に入り}">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
                                     <Border x:Name="Badge" CornerRadius="6" Padding="3" Background="#B3FFFFFF">
-                                        <ui:SymbolIcon x:Name="Icon" Symbol="CheckboxUnchecked24" FontSize="26" Foreground="#FF107C10" />
+                                        <ui:SymbolIcon x:Name="Icon" Symbol="Heart24" FontSize="26" Foreground="#FFE0245E" />
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <DataTrigger Binding="{Binding IsFavorite}" Value="True">
-                                            <Setter TargetName="Icon" Property="Symbol" Value="CheckboxChecked24" />
+                                            <Setter TargetName="Icon" Property="Symbol" Value="Heart24" />
                                             <Setter TargetName="Icon" Property="Filled" Value="True" />
                                         </DataTrigger>
                                     </ControlTemplate.Triggers>
@@ -329,7 +329,7 @@
                         <TextBlock Text="{Binding ChainText}" Foreground="White" FontSize="11" />
                     </Border>
                     <!-- 決定ログ JB-1: お気に入り -->
-                    <ui:SymbolIcon DockPanel.Dock="Left" Symbol="CheckboxChecked24" Filled="True" FontSize="16" Foreground="#FF107C10" Margin="0,0,6,0"
+                    <ui:SymbolIcon DockPanel.Dock="Left" Symbol="Heart24" Filled="True" FontSize="16" Foreground="#FFE0245E" Margin="0,0,6,0"
                                    ToolTip="お気に入り" Visibility="{Binding IsFavorite, Converter={StaticResource BoolToVisibility}}" />
                     <!-- 決定ログ KA-4: リスト表示には枠がないので、文字で出す -->
                     <Border DockPanel.Dock="Left" Margin="0,0,6,0" Padding="5,0" CornerRadius="4" VerticalAlignment="Center" Background="#FFF2A900"
@@ -396,32 +396,49 @@
         <ui:TitleBar x:Name="AppTitleBar" Grid.Row="0" Title="PdfManager" />
 
         <!-- 決定ログ IA-1〜IA-3: メイン画面のタブ(「すべて」だけのときは出さない)。タブは設定画面の「メイン画面のタブ」で作る -->
-        <ListBox Grid.Row="2" Margin="16,0,16,8" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}"
-                 AutomationProperties.Name="メイン画面のタブ"
-                 Visibility="{Binding HasTabs, Converter={StaticResource BoolToVisibility}}"
-                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
-            <!-- 決定ログ JA-2・JB-3: 作ったタブは左から、固定の「お気に入り」「履歴」は右に寄せる(履歴が右端) -->
-            <ListBox.ItemsPanel>
-                <ItemsPanelTemplate>
-                    <DockPanel LastChildFill="False" />
-                </ItemsPanelTemplate>
-            </ListBox.ItemsPanel>
-            <ListBox.ItemContainerStyle>
-                <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
-                    <Setter Property="Margin" Value="0,0,4,0" />
-                    <!-- 決定ログ JA-10: 帯のタブは少し低くする -->
-                    <Setter Property="Padding" Value="10,3" />
-                    <Setter Property="MinHeight" Value="0" />
-                    <Setter Property="DockPanel.Dock" Value="{Binding Dock}" />
-                    <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
-                </Style>
-            </ListBox.ItemContainerStyle>
-            <ListBox.ItemTemplate>
-                <DataTemplate>
-                    <ui:TextBlock Text="{Binding Name}" FontTypography="BodyStrong" Margin="6,0" />
-                </DataTemplate>
-            </ListBox.ItemTemplate>
-        </ListBox>
+        <DockPanel Grid.Row="2" Margin="16,0,16,8">
+            <!-- 決定ログ JA-10・LA-2: 右側は「お気に入り」(別画面を開く)、「履歴」(タブ、右端)の順 -->
+            <ui:Button DockPanel.Dock="Right" Content="履歴" Command="{Binding ShowRecentCommand}" Padding="16,2" FontWeight="SemiBold" BorderThickness="0"
+                       AutomationProperties.Name="履歴" ToolTip="最近開いた PDF を、開いた順に表示します"
+                       Visibility="{Binding ShowRecentTab, Converter={StaticResource BoolToVisibility}}">
+                <ui:Button.Style>
+                    <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                        <Setter Property="Appearance" Value="Transparent" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsRecentTab}" Value="True">
+                                <Setter Property="Appearance" Value="Primary" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ui:Button.Style>
+            </ui:Button>
+            <ui:Button DockPanel.Dock="Right" Content="お気に入り" Click="OnFavoritesClick" Appearance="Transparent" Padding="16,2" Margin="0,0,4,0" FontWeight="SemiBold" BorderThickness="0"
+                       AutomationProperties.Name="お気に入りの画面を開く" ToolTip="お気に入りの PDF だけの画面を開きます(お気に入り専用のタグで選別できます)" />
+            <ListBox ItemsSource="{Binding Tabs}" SelectedItem="{Binding ListTab}"
+                     AutomationProperties.Name="メイン画面のタブ"
+                     Visibility="{Binding HasTabs, Converter={StaticResource BoolToVisibility}}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                        <Setter Property="Margin" Value="0,0,4,0" />
+                        <!-- 決定ログ JA-10: 帯のタブは少し低くする -->
+                        <Setter Property="Padding" Value="10,3" />
+                        <Setter Property="MinHeight" Value="0" />
+                        <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <ui:TextBlock Text="{Binding Name}" FontTypography="BodyStrong" Margin="6,0" />
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </DockPanel>
 
         <!-- 下部:サブライブラリの接続状況(決定ログ S-1)。押すと設定画面を開く -->
         <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="16,0,16,8"
@@ -576,7 +593,7 @@
                                       Style="{StaticResource SecondaryText}" FontSize="12" Margin="0,6,0,8" />
                         <!-- 決定ログ JB-3: お気に入りだけ -->
                         <CheckBox Content="お気に入りだけ" IsChecked="{Binding FavoritesOnly}" Margin="0,0,0,4"
-                                  ToolTip="お気に入り(緑の ☑)を付けた PDF だけを表示します" AutomationProperties.Name="お気に入りだけ" />
+                                  ToolTip="お気に入り(赤い ♥)を付けた PDF だけを表示します" AutomationProperties.Name="お気に入りだけ" />
                         <!-- 決定ログ KA-8: 仮登録だけ -->
                         <CheckBox Content="{Binding ProvisionalOnlyText}" IsChecked="{Binding ProvisionalOnly}" Margin="0,0,0,4"
                                   ToolTip="仮登録(黄色の枠)の PDF だけを表示します。件数は、開いているタブの中の仮登録の数です" AutomationProperties.Name="仮登録だけ" />
@@ -824,7 +841,7 @@
                                     <!-- 決定ログ JB-2: お気に入りに追加・外す(選んでいる PDF すべて) -->
                                     <MenuItem Header="{Binding FavoriteButtonText}" Command="{Binding ToggleSelectedFavoriteCommand}">
                                         <MenuItem.Icon>
-                                            <ui:SymbolIcon Symbol="CheckboxChecked24" Foreground="#FF107C10" />
+                                            <ui:SymbolIcon Symbol="Heart24" Foreground="#FFE0245E" />
                                         </MenuItem.Icon>
                                     </MenuItem>
                                     <!-- 決定ログ CC-1: USB への出力 -->
@@ -918,13 +935,13 @@
                                     <!-- 決定ログ JB-2: お気に入り(すぐ保存。複数選んでいればまとめて) -->
                                     <ui:Button DockPanel.Dock="Right" Command="{Binding ToggleSelectedFavoriteCommand}" Margin="0,0,6,0" Padding="6"
                                                ToolTip="{Binding FavoriteButtonText}" AutomationProperties.Name="{Binding FavoriteButtonText}">
-                                        <ui:SymbolIcon FontSize="20" Foreground="#FF107C10">
+                                        <ui:SymbolIcon FontSize="20" Foreground="#FFE0245E">
                                             <ui:SymbolIcon.Style>
                                                 <Style TargetType="ui:SymbolIcon">
-                                                    <Setter Property="Symbol" Value="CheckboxUnchecked24" />
+                                                    <Setter Property="Symbol" Value="Heart24" />
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding SelectedAreFavorites}" Value="True">
-                                                            <Setter Property="Symbol" Value="CheckboxChecked24" />
+                                                            <Setter Property="Symbol" Value="Heart24" />
                                                             <Setter Property="Filled" Value="True" />
                                                         </DataTrigger>
                                                     </Style.Triggers>

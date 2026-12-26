@@ -5,6 +5,7 @@ using PdfManager.Core.Text;
 
 namespace PdfManager.Core.Tests;
 
+[Collection("AppVersion")]
 public sealed class LibraryTests : IDisposable
 {
     private readonly string _root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"pdfmanager-test-{Guid.NewGuid():N}")).FullName;

@@ -299,6 +299,9 @@ public static class SubLibraryPull
                                           ELSE last_viewed_at END;
             DELETE FROM main.document_tags WHERE document_id IN (SELECT id FROM temp.pull_ids);
             DELETE FROM main.document_field_values WHERE document_id IN (SELECT id FROM temp.pull_ids);
+            DELETE FROM main.favorite_tags WHERE document_id IN (SELECT id FROM temp.pull_ids);
+            INSERT INTO main.favorite_tags (document_id, name, normalized_name)
+                SELECT document_id, name, normalized_name FROM sub.favorite_tags WHERE document_id IN (SELECT id FROM temp.pull_ids);
             DELETE FROM main.document_links WHERE from_id IN (SELECT id FROM temp.pull_ids) AND to_id IN (SELECT id FROM temp.pull_ids);
             INSERT OR IGNORE INTO main.document_links (from_id, to_id, type) SELECT from_id, to_id, type FROM sub.document_links
                 WHERE from_id IN (SELECT id FROM temp.pull_ids) AND to_id IN (SELECT id FROM temp.pull_ids);
