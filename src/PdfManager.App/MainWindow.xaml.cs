@@ -69,6 +69,8 @@ public partial class MainWindow : FluentWindow
         Title = $"{library.Name} - PdfManager";
         AppTitleBar.Title = Title;
         InputBindings.Add(new KeyBinding(new RelayCommand(() => SearchBox.Focus()), Key.F, ModifierKeys.Control));
+        // 決定ログ MA-1: Ctrl+I は「取り込み」ボタンと同じ
+        InputBindings.Add(new KeyBinding(new RelayCommand(ChooseFilesToImport), Key.I, ModifierKeys.Control));
         SystemThemeWatcher.Watch(this);
         Closing += OnClosing;
         // ほかの画面(設定・つなぐ相手の選択など)を閉じてメイン画面に戻ったときも、一覧を描き直す
@@ -687,8 +689,15 @@ public partial class MainWindow : FluentWindow
 
     // ==== 他の画面 ====
 
-    private void OnImportClick(object sender, RoutedEventArgs e)
+    private void OnImportClick(object sender, RoutedEventArgs e) => ChooseFilesToImport();
+
+    private void ChooseFilesToImport()
     {
+        // 決定ログ F-1: 取り込み画面などを開いている間は、キー操作でも重ねて開かない
+        if (System.Windows.Interop.ComponentDispatcher.IsThreadModal)
+        {
+            return;
+        }
         var dialog = new OpenFileDialog { Title = "取り込むファイルを選択", Filter = ViewModels.ImportViewModel.FileDialogFilter, Multiselect = true };
         if (dialog.ShowDialog(this) == true)
         {

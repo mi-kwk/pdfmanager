@@ -461,7 +461,7 @@
                        AutomationProperties.Name="取り込みのメニュー" ToolTip="ほかの PC から受け渡された PDF を取り込みます">
                 <ui:Button.ContextMenu>
                     <ContextMenu>
-                        <MenuItem Header="PDF を選んで取り込む" Click="OnImportClick" />
+                        <MenuItem Header="PDF を選んで取り込む" InputGestureText="Ctrl+I" Click="OnImportClick" />
                         <Separator />
                         <MenuItem Header="受け渡しを取り込む(フォルダを選ぶ)" Click="OnHandoffFolderClick" />
                         <MenuItem Header="受け渡しを取り込む(ZIP を選ぶ)" Click="OnHandoffZipClick" />
